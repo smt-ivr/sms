@@ -80,3 +80,8 @@
 לטבלה `temp_codes` נוספו העמודות `allowed_phones`, `allow_incoming`, `allow_outgoing`, `allow_send`, `label`, `allowed_ips` ו-`lock_first_ip`.
 ה-Worker מוסיף אותן אוטומטית בפעם הראשונה שהוא רץ (`schema.js`).
 להרצה ידנית: הקבצים שבתיקייה `migrations/`.
+
+## כניסה מהאזור האישי של SMT
+
+לחיצה על SMS ב-`smti.uk/my` פותחת את `/sms/#smt` בלי להקליד קוד. הלקוח מזוהה לפי המייל שרשום לו (`access_codes.email`, נערך בניהול הרשת).
+במסכי הכניסה של `/sms/manage-tokens` יש כפתור "כניסה עם האזור האישי". ניהול הרשת נפתח כך רק לבעלים הראשי.

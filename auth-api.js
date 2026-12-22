@@ -1,5 +1,6 @@
 import { sendVerificationEmail } from './email-api.js';
 import { json, fail } from './http.js';
+import { smtPass } from './smt-pass.js';
 
 export default async function handleAuthApi(request, env) {
     const url = new URL(request.url);
@@ -67,6 +68,22 @@ export default async function handleAuthApi(request, env) {
             await env.DB.prepare('DELETE FROM pending_users WHERE email = ?').bind(email).run(); // ניקוי
 
             return json({ success: true });
+        }
+
+        // --- כניסה ישירה מהאזור האישי של SMT (smti.uk/my) ---
+        // האישור מזוהה לפי המייל שרשום ללקוח, ומוחזר הקוד האישי שלו כאילו הוקלד.
+        // admin: true - ניהול הרשת, לבעלים הראשי בלבד
+        if (path.endsWith('/api/auth/smt')) {
+            const who = await smtPass(body.pass, 'sms');
+            if (!who) return json({ error: 'האישור לא תקף' }, { status: 401 });
+            if (body.admin) {
+                const row = who.owner ? await env.DB.prepare("SELECT value FROM settings WHERE key = 'admin_password'").first() : null;
+                if (!row?.value) return json({ error: 'אין לך גישה לניהול הרשת' }, { status: 403 });
+                return json({ password: row.value }, { headers: { 'Cache-Control': 'no-store' } });
+            }
+            const user = await env.DB.prepare('SELECT code, is_blocked FROM access_codes WHERE LOWER(email) = ?').bind(String(who.email).toLowerCase()).first();
+            if (!user || user.is_blocked === 1) return json({ error: 'המייל שלך לא רשום אצל אף לקוח פעיל' }, { status: 403 });
+            return json({ code: user.code, admin: who.owner }, { headers: { 'Cache-Control': 'no-store' } });
         }
 
         // --- 3. ההתחברות הרגילה הקיימת ---

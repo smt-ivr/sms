@@ -41,6 +41,10 @@ export default `<!DOCTYPE html>
                         <input type="password" id="login-code" class="login-input" placeholder="הכנס קוד אישי..." />
                     </div>
                     <button class="btn-primary btn-full" onclick="loginUser()">התחבר לחשבון</button>
+                    <button class="btn-outline btn-full" style="margin-top:10px;" onclick="smtLogin(false)">
+                        <span class="material-symbols-rounded" style="font-size:18px;">badge</span>
+                        כניסה עם האזור האישי
+                    </button>
                     
                     <div class="divider"><span>או</span></div>
                     
@@ -56,6 +60,10 @@ export default `<!DOCTYPE html>
                         <input type="password" id="login-pass" class="login-input" placeholder="הכנס סיסמת מנהל..." />
                     </div>
                     <button class="btn-primary btn-full" onclick="loginAdmin()">התחבר למערכת</button>
+                    <button class="btn-outline btn-full" style="margin-top:10px;" onclick="smtLogin(true)">
+                        <span class="material-symbols-rounded" style="font-size:18px;">badge</span>
+                        כניסה עם האזור האישי
+                    </button>
                 </div>
             </div>
 

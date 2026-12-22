@@ -71,6 +71,15 @@ function parseExpiry(body) {
     return { error: fail('BAD_REQUEST', 'סוג תוקף לא מוכר', { field: 'expiry' }) };
 }
 
+// מייל הלקוח, לכניסה ישירה מהאזור האישי של SMT. undefined = לא נשלח ולא משתנה
+async function checkEmail(env, value, exceptId) {
+    if (value === undefined) return {};
+    const email = String(value || '').trim().toLowerCase() || null;
+    if (email && !/^[^\s@'"<>&]+@[^\s@'"<>&]+\.[^\s@'"<>&]+$/.test(email)) return { error: 'כתובת המייל לא תקינה' };
+    if (email && await env.DB.prepare('SELECT id FROM access_codes WHERE LOWER(email) = ? AND id != ?').bind(email, exceptId).first()) return { error: 'המייל הזה כבר רשום ללקוח אחר' };
+    return { email };
+}
+
 export default async function handleAdminApi(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -141,8 +150,10 @@ export default async function handleAdminApi(request, env) {
                     const conflict = await env.DB.prepare('SELECT id FROM temp_codes WHERE UPPER(temp_code) = UPPER(?) AND expires_at > ?').bind(body.code, Date.now()).first();
                     if(conflict) return json({ error: 'הקוד הסודי כבר בשימוש כקוד זמני במערכת' }, { status: 400 });
                     
-                    await env.DB.prepare('INSERT INTO access_codes (code, owner_name, max_systems, is_blocked, allow_temp_codes) VALUES (?, ?, ?, ?, ?)')
-                        .bind(body.code, body.owner_name, body.max_systems || 5, body.is_blocked || 0, body.allow_temp_codes || 0).run();
+                    const mail = await checkEmail(env, body.email, 0);
+                    if (mail.error) return json({ error: mail.error }, { status: 400 });
+                    await env.DB.prepare('INSERT INTO access_codes (code, owner_name, max_systems, is_blocked, allow_temp_codes, email) VALUES (?, ?, ?, ?, ?, ?)')
+                        .bind(body.code, body.owner_name, body.max_systems || 5, body.is_blocked || 0, body.allow_temp_codes || 0, mail.email ?? null).run();
                     return json({ success: true });
                 }
             }
@@ -153,8 +164,11 @@ export default async function handleAdminApi(request, env) {
                     const conflict = await env.DB.prepare('SELECT id FROM temp_codes WHERE UPPER(temp_code) = UPPER(?) AND expires_at > ?').bind(body.code, Date.now()).first();
                     if(conflict) return json({ error: 'הקוד הסודי כבר בשימוש כקוד זמני במערכת' }, { status: 400 });
 
+                    const mail = await checkEmail(env, body.email, id);
+                    if (mail.error) return json({ error: mail.error }, { status: 400 });
                     await env.DB.prepare('UPDATE access_codes SET code=?, owner_name=?, max_systems=?, is_blocked=?, allow_temp_codes=? WHERE id=?')
                         .bind(body.code, body.owner_name, body.max_systems, body.is_blocked, body.allow_temp_codes || 0, id).run();
+                    if (mail.email !== undefined) await env.DB.prepare('UPDATE access_codes SET email = ? WHERE id = ?').bind(mail.email, id).run();
                     return json({ success: true });
                 }
             }

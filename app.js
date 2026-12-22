@@ -77,8 +77,9 @@ function hideError() {
     document.getElementById("login-error").classList.add("hidden");
 }
 
-window.addEventListener("DOMContentLoaded", () => {
+window.addEventListener("DOMContentLoaded", async () => {
     if (window.innerWidth <= 768) chatArea.classList.add("hidden-mobile");
+    if (await smtEnter()) return;
     checkUrlParams();
     if (token) {
         verifyAndLoad();
@@ -542,6 +543,22 @@ document.getElementById("login-personal-code-btn").addEventListener("click", () 
     loginWithCode(document.getElementById("personal-code-input").value.trim());
 });
 
+// כניסה ישירה מהאזור האישי של SMT (הקישור שם מסתיים ב-#smt): בחירת מערכת בלי להקליד קוד.
+// מחזירה false אם לא הצליח, ואז האתר נפתח כרגיל
+async function smtEnter() {
+    if (location.hash !== '#smt') return false;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+        const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }).then(r => r.json());
+        const { pass } = await post('/my/api/pass', { to: 'sms' });
+        const me = pass ? await post('/sms/api/auth/smt', { pass }) : {};
+        if (!me.code) return false;
+        const { systems } = await post('/sms/api/auth/systems', { code: me.code });
+        showSystemSelector(me.code, systems || [], me);
+        return true;
+    } catch (e) { return false; }
+}
+
 // כניסה עם קוד אישי או קוד זמני (מהכפתור או מהקישור ?code=)
 async function loginWithCode(code) {
     if (!code) return showError("נא להזין קוד התחברות.");
@@ -592,9 +609,10 @@ async function loginWithCode(code) {
 
 document.getElementById("cancel-system-selector").addEventListener("click", () => {
     document.getElementById("system-selector-modal").classList.add("hidden");
+    if (token) verifyAndLoad(); // הגיעו מהאזור האישי כשכבר יש חיבור שמור
 });
 
-function showSystemSelector(code, systems) {
+function showSystemSelector(code, systems, me = null) {
     const container = document.getElementById("system-buttons-container");
     container.innerHTML = ""; 
     systems.forEach(sys => {
@@ -606,6 +624,15 @@ function showSystemSelector(code, systems) {
             fetchTokenAndLogin(code, sys.id);
         };
         container.appendChild(btn);
+    });
+    // מהאזור האישי אפשר להמשיך גם לניהול, בלי להתחבר שוב
+    if (me) [['ניהול המערכות שלי', '#smt', 'settings'], ...(me.admin ? [['ניהול הרשת (אדמין)', '#smt-admin', 'admin_panel_settings']] : [])].forEach(([text, hash, icon]) => {
+        const link = document.createElement("a");
+        link.href = '/sms/manage-tokens' + hash;
+        link.className = "btn-primary";
+        link.style.cssText = "background:var(--bg-main); color:var(--primary); text-decoration:none;";
+        link.innerHTML = \`<span class="material-symbols-rounded">\${icon}</span> \${text}\`;
+        container.appendChild(link);
     });
     document.getElementById("system-selector-modal").classList.remove("hidden");
 }

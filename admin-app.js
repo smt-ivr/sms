@@ -107,6 +107,24 @@ async function loginAdmin() {
     } catch(e) {}
 }
 
+// כניסה ישירה מהאזור האישי של SMT, בלי קוד ובלי סיסמה (admin = ניהול הרשת, לבעלים הראשי בלבד)
+async function smtLogin(admin) {
+    switchLogin(admin ? 'admin' : 'user');
+    showLoader(true, "נכנס מהאזור האישי...");
+    try {
+        const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }).then(r => r.json());
+        const { pass } = await post('/my/api/pass', { to: 'sms' });
+        if (!pass) throw new Error('צריך להיכנס קודם לאזור האישי: smti.uk/my');
+        const r = await post('/sms/api/auth/smt', { pass, admin });
+        if (r.error) throw new Error(r.error);
+        document.getElementById(admin ? 'login-pass' : 'login-code').value = admin ? r.password : r.code;
+    } catch (e) {
+        showLoader(false);
+        return showToast(/[א-ת]/.test(e.message) ? e.message : 'הכניסה מהאזור האישי לא הצליחה', 'error');
+    }
+    return admin ? loginAdmin() : loginUser();
+}
+
 async function loginUser() {
     const code = document.getElementById('login-code').value;
     if(!code) return showToast('נא להזין קוד אישי', 'error');
@@ -195,15 +213,15 @@ async function loadAdminView(view) {
                     <button class="btn-primary" onclick="openAdminUserModal()"><span class="material-symbols-rounded">person_add</span> הוסף משתמש</button>
                 </div>
                 <table>
-                    <tr><th>מזהה</th><th>שם / חברה</th><th>קוד סודי</th><th>ניצול מערכות</th><th>סטטוס</th><th>הרשאת Proxy</th><th>פעולות</th></tr>
+                    <tr><th>מזהה</th><th>שם / חברה</th><th>מייל</th><th>קוד סודי</th><th>ניצול מערכות</th><th>סטטוס</th><th>הרשאת Proxy</th><th>פעולות</th></tr>
                     \${users.map(u => \`
                         <tr>
-                            <td>#\${u.id}</td><td style="font-weight:bold;">\${u.owner_name}</td><td>\${u.code}</td>
+                            <td>#\${u.id}</td><td style="font-weight:bold;">\${u.owner_name}</td><td dir="ltr">\${u.email || ''}</td><td>\${u.code}</td>
                             <td>\${u.current_systems} / \${u.max_systems}</td>
                             <td><span class="badge \${u.is_blocked ? 'red' : 'green'}">\${u.is_blocked ? 'חסום' : 'פעיל'}</span></td>
                             <td>\${u.allow_temp_codes ? '<span class="badge green">כן</span>' : '<span class="badge red">לא</span>'}</td>
                             <td>
-                                <button class="btn-outline" style="padding:6px 12px; border-radius:8px;" onclick="openAdminUserModal(\${u.id}, '\${u.code}', '\${u.owner_name}', \${u.max_systems}, \${u.is_blocked}, \${u.allow_temp_codes})">ערוך</button>
+                                <button class="btn-outline" style="padding:6px 12px; border-radius:8px;" onclick="openAdminUserModal(\${u.id}, '\${u.code}', '\${u.owner_name}', \${u.max_systems}, \${u.is_blocked}, \${u.allow_temp_codes}, '\${u.email || ''}')">ערוך</button>
                                 <button class="btn-outline" style="padding:6px 12px; border-radius:8px; border-color:var(--danger); color:var(--danger);" onclick="deleteUser(\${u.id})">מחק</button>
                             </td>
                         </tr>
@@ -259,10 +277,11 @@ async function deleteUser(id) {
     loadAdminView('users');
 }
 
-window.openAdminUserModal = function(id=null, code='', name='', max=5, blocked=0, allowTemp=0) {
+window.openAdminUserModal = function(id=null, code='', name='', max=5, blocked=0, allowTemp=0, email='') {
     document.getElementById('modal-title').textContent = id ? 'עריכת פרטי לקוח' : 'הוספת לקוח חדש';
     document.getElementById('modal-body').innerHTML = \`
         <div class="form-group"><label>שם הלקוח / העסק</label><input type="text" id="m-name" class="form-control" value="\${name}"></div>
+        <div class="form-group"><label>מייל לכניסה ישירה מהאזור האישי (לא חובה)</label><input type="email" id="m-email" class="form-control" dir="ltr" value="\${email}"></div>
         <div class="form-group"><label>קוד התחברות סודי</label><input type="text" id="m-code" class="form-control" value="\${code}"></div>
         <div class="form-group"><label>מכסת מערכות מקסימלית</label><input type="number" id="m-max" class="form-control" value="\${max}"></div>
         <div class="form-group" style="display:flex; align-items:center; gap:10px; margin-top:20px;">
@@ -278,6 +297,7 @@ window.openAdminUserModal = function(id=null, code='', name='', max=5, blocked=0
         const body = {
             owner_name: document.getElementById('m-name').value,
             code: document.getElementById('m-code').value,
+            email: document.getElementById('m-email').value,
             max_systems: parseInt(document.getElementById('m-max').value),
             is_blocked: document.getElementById('m-block').checked ? 1 : 0,
             allow_temp_codes: document.getElementById('m-temp-codes').checked ? 1 : 0
@@ -960,6 +980,7 @@ function closeModal() {
 
 window.loginAdmin = loginAdmin;
 window.loginUser = loginUser;
+window.smtLogin = smtLogin;
 window.logout = logout;
 window.switchLogin = switchLogin;
 window.toggleRegister = toggleRegister;
@@ -972,4 +993,11 @@ window.changeAdminPass = changeAdminPass;
 window.deleteUser = deleteUser;
 window.deleteSystem = deleteSystem;
 window.closeModal = closeModal;
+
+// קישור מהאזור האישי או ממסך ההודעות
+if (location.hash === '#smt' || location.hash === '#smt-admin') {
+    const admin = location.hash === '#smt-admin';
+    history.replaceState(null, '', location.pathname + location.search);
+    smtLogin(admin);
+}
 `;
