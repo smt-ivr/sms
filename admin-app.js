@@ -213,10 +213,10 @@ async function loadAdminView(view) {
                     <button class="btn-primary" onclick="openAdminUserModal()"><span class="material-symbols-rounded">person_add</span> הוסף משתמש</button>
                 </div>
                 <table>
-                    <tr><th>מזהה</th><th>שם / חברה</th><th>מייל</th><th>קוד סודי</th><th>ניצול מערכות</th><th>סטטוס</th><th>הרשאת Proxy</th><th>פעולות</th></tr>
+                    <tr><th>מזהה</th><th>שם / חברה</th><th>קוד סודי</th><th>ניצול מערכות</th><th>סטטוס</th><th>הרשאת Proxy</th><th>פעולות</th></tr>
                     \${users.map(u => \`
                         <tr>
-                            <td>#\${u.id}</td><td style="font-weight:bold;">\${u.owner_name}</td><td dir="ltr">\${u.email || ''}</td><td>\${u.code}</td>
+                            <td>#\${u.id}</td><td style="font-weight:bold;">\${u.owner_name}\${u.email ? '<div dir="ltr" style="font-weight:400; font-size:12px; color:var(--text-muted); text-align:right">' + u.email + '</div>' : ''}</td><td>\${u.code}</td>
                             <td>\${u.current_systems} / \${u.max_systems}</td>
                             <td><span class="badge \${u.is_blocked ? 'red' : 'green'}">\${u.is_blocked ? 'חסום' : 'פעיל'}</span></td>
                             <td>\${u.allow_temp_codes ? '<span class="badge green">כן</span>' : '<span class="badge red">לא</span>'}</td>
