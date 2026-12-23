@@ -10,11 +10,6 @@ export default `<!DOCTYPE html>
     <link rel="stylesheet" href="/sms/admin-style.css">
 </head>
 <body>
-    <div id="v2-banner" style="position:fixed;left:16px;bottom:16px;z-index:2147483647;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 32px);padding:6px 6px 6px 8px;background:#1d4ed8;color:#fff;border-radius:999px;box-shadow:0 8px 24px rgba(15,23,42,.3);font:700 14px/1.3 Heebo,system-ui,Arial,sans-serif;direction:rtl">
-        <a id="v2-banner-link" href="/sms/v2/" style="color:#fff;text-decoration:none;padding:6px 10px;white-space:nowrap">✨ יש גרסה חדשה · מעבר</a>
-        <button id="v2-banner-x" type="button" aria-label="הסתרה" style="width:28px;height:28px;border:0;border-radius:50%;background:rgba(255,255,255,.2);color:#fff;font-size:16px;line-height:1;cursor:pointer">×</button>
-    </div>
-    <script>(function(){var q=new URLSearchParams(location.search).get('code');if(q)document.getElementById('v2-banner-link').href='/sms/v2/?code='+encodeURIComponent(q);var b=document.getElementById('v2-banner'),l=document.getElementById('v2-banner-link');function mini(){l.textContent='✨ חדש';}try{if(sessionStorage.getItem('v2b'))mini();}catch(e){}document.getElementById('v2-banner-x').onclick=function(){try{sessionStorage.setItem('v2b','1');}catch(e){}mini();};})();</script>
 
 
     <div id="global-loader" class="hidden">
