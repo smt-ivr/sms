@@ -16,6 +16,7 @@
 import { ok, fail, normalizePhone, senderKey, isPermanent, ipAllowed } from './http.js';
 import { callYm } from './ym.js';
 import { ensureSchema } from './schema.js';
+import { systemOf, loadPrefs, filterByPrefs } from './prefs-api.js';
 
 const DEFAULT_LIMIT = 3000;
 const MAX_LIMIT = 5000;
@@ -110,7 +111,7 @@ async function loadTempCode(request, env) {
         .split(',').map((p) => p.trim()).filter(Boolean);
     const keys = phones.map(senderKey);
 
-    return { ctx: { record, phones, keys, restricted: phones.length > 0, ip } };
+    return { ctx: { record, phones, keys, restricted: phones.length > 0, ip, env } };
 }
 
 function describe(ctx) {
@@ -166,14 +167,14 @@ function parseLimit(value) {
 async function getIncoming(ctx, params) {
     const res = await callYm('GetIncomingSms', ctx.record.real_token, { limit: parseLimit(params.limit) });
     if (res.error) return res.error;
-    const rows = filterRows(ctx, res.data.rows, (row) => row.source ?? row.phone ?? row.from);
+    const rows = await applyPrefs(ctx, filterRows(ctx, res.data.rows, (row) => row.source ?? row.phone ?? row.from), (row) => row.source ?? row.phone ?? row.from, (row) => row.receive_date);
     return ok({ responseStatus: 'OK', action: 'GetIncomingSms', restricted: ctx.restricted, count: rows.length, rows });
 }
 
 async function getOutgoing(ctx, params) {
     const res = await callYm('GetSmsOutLog', ctx.record.real_token, { limit: parseLimit(params.limit) });
     if (res.error) return res.error;
-    const rows = filterRows(ctx, res.data.rows, (row) => row.To ?? row.to ?? row.phone);
+    const rows = await applyPrefs(ctx, filterRows(ctx, res.data.rows, (row) => row.To ?? row.to ?? row.phone), (row) => row.To ?? row.to ?? row.phone, (row) => row.Time);
     return ok({ responseStatus: 'OK', action: 'GetSmsOutLog', restricted: ctx.restricted, count: rows.length, rows });
 }
 
@@ -207,6 +208,18 @@ async function sendSms(ctx, params) {
 
     const { responseStatus, ...rest } = res.data;
     return ok({ responseStatus: 'OK', action: 'SendSms', phones, ...rest });
+}
+
+// הרשימה השחורה והשיחות שנמחקו של בעל המערכת חלות גם על מי שנכנס עם קוד זמני
+async function applyPrefs(ctx, rows, getPhone, getTime) {
+    try {
+        const system = await systemOf(ctx.record.real_token);
+        if (!system) return rows;
+        return filterByPrefs(rows, await loadPrefs(ctx.env, system), getPhone, getTime);
+    } catch (e) {
+        console.error('prefs filter failed', e);
+        return rows;
+    }
 }
 
 function filterRows(ctx, rows, getPhone) {

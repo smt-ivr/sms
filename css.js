@@ -229,6 +229,11 @@ input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px
 
 .modal-box { background: #fff; padding: 30px; border-radius: 20px; width: 90%; max-width: 400px; box-shadow: 0 15px 35px rgba(0,0,0,0.2); }
 .modal-box h3 { margin-bottom: 10px; color: var(--text-main); font-size: 20px;}
+#chat-actions.hidden { display: none !important; }
+.prefs-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.prefs-row b { flex: 1; direction: ltr; text-align: right; }
+.prefs-row button { border: 1px solid var(--border); background: #fff; color: var(--primary); border-radius: 10px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+.prefs-h { margin: 14px 0 4px; font-size: 14px; color: var(--text-muted); font-weight: 700; }
 .modal-box p { margin-bottom: 25px; font-size: 15px; color: var(--text-muted); line-height: 1.5;}
 .modal-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; }
 .modal-actions button { padding: 10px 20px; border-radius: 10px; border: none; font-weight: 600; cursor: pointer; transition: 0.2s;}

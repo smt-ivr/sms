@@ -11,6 +11,7 @@ import adminAppJsContent from './admin-app.js';
 import { fail } from './http.js';
 import { handleTracking } from './tracking.js';
 import { handleNotifyLinks, runNotifications } from './notify.js';
+import handlePrefsApi from './prefs-api.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -30,6 +31,11 @@ export default {
     if (path.startsWith('/sms/n/')) {
       const res = await handleNotifyLinks(request, env, path);
       if (res) return res;
+    }
+
+    // מחיקת שיחות ורשימה שחורה
+    if (path === '/sms/api/prefs') {
+      return handlePrefsApi(request, env);
     }
 
     // ניתוב ל-Proxy (תומך בנתיב המלא)

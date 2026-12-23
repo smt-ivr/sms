@@ -5,6 +5,9 @@ let conversations = {};
 let lastDataHash = ""; 
 let pollInterval = null; 
 let isTempMode = localStorage.getItem("ym_is_temp") === "true";
+// שיחות שנמחקו (הוסתרו) ורשימה שחורה - נשמרים בשרת לפי מספר המערכת
+let prefs = { hidden: [], blocked: [] };
+let lastRows = [[], []];
 
 const loader = document.getElementById("loader");
 const loaderTextMain = document.getElementById("loader-text-main");
@@ -144,6 +147,7 @@ async function verifyAndLoad() {
     }
     tempInfo = null;
     document.getElementById("new-chat-btn").classList.remove("hidden");
+    document.getElementById("prefs-btn").classList.remove("hidden");
 
     loader.classList.remove("hidden");
     loaderTextMain.textContent = "מאמת נתונים...";
@@ -204,6 +208,9 @@ function logoutProcess() {
     }
 
     localStorage.removeItem("ym_code");
+    prefs = { hidden: [], blocked: [] };
+    document.getElementById("prefs-btn").classList.add("hidden");
+    document.getElementById("chat-actions").classList.add("hidden");
     localStorage.removeItem("ym_token");
     localStorage.removeItem("ym_is_temp");
     token = "";
@@ -275,6 +282,7 @@ modalInput.addEventListener("keypress", (e) => {
 });
 
 document.getElementById("back-btn").addEventListener("click", () => {
+    document.getElementById("chat-actions").classList.add("hidden");
     chatArea.classList.add("hidden-mobile");
     sidebar.classList.remove("hidden-mobile");
     activeContact = null;
@@ -314,11 +322,12 @@ async function loadAllMessages(isSilent = false) {
         const [dataIn, dataOut] = await Promise.all([
             canTemp("incoming") ? apiFetch('GetIncomingSms', 'limit=3000') : empty,
             canTemp("outgoing") ? apiFetch('GetSmsOutLog', 'limit=3000') : empty,
+            isTempMode ? null : fetchPrefs().catch(() => null),
         ]);
 
         if (dataIn.responseStatus !== "OK" || dataOut.responseStatus !== "OK") throw new Error("Token invalid");
 
-        const currentHash = JSON.stringify(dataIn.rows) + JSON.stringify(dataOut.rows);
+        const currentHash = JSON.stringify(dataIn.rows) + JSON.stringify(dataOut.rows) + JSON.stringify(prefs);
         if (isSilent && currentHash === lastDataHash) return;
         lastDataHash = currentHash;
 
@@ -344,6 +353,7 @@ async function loadAllMessages(isSilent = false) {
 }
 
 function processMessages(inboxRows, outboxRows) {
+    lastRows = [inboxRows, outboxRows];
     conversations = {};
     inboxRows.forEach(row => {
         const contact = normalizePhone(row.source);
@@ -356,6 +366,7 @@ function processMessages(inboxRows, outboxRows) {
     for (let contact in conversations) {
         conversations[contact].sort((a, b) => new Date(a.time.replace(" ", "T")) - new Date(b.time.replace(" ", "T")));
     }
+    applyPrefs();
     // קוד זמני המוגבל לכמה מספרים - מציגים אותם תמיד ברשימה גם בלי הודעות
     // (השוואה ללא תלות באותיות גדולות/קטנות - למשל GOVil / govil)
     const findContact = (p) => Object.keys(conversations).find(k => k.toLowerCase() === normalizePhone(p).toLowerCase());
@@ -376,6 +387,120 @@ function processMessages(inboxRows, outboxRows) {
         }
     }
 }
+
+// ------------------------------------------
+//  מחיקת שיחות ורשימה שחורה
+// ------------------------------------------
+async function fetchPrefs() {
+    const res = await fetch('/sms/api/prefs', { headers: { 'x-ym-token': token } });
+    const data = await res.json();
+    if (data && data.ok) prefs = { hidden: data.hidden || [], blocked: data.blocked || [] };
+    return prefs;
+}
+
+async function savePref(action, contact, upto) {
+    const res = await fetch('/sms/api/prefs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-ym-token': token },
+        body: JSON.stringify({ action, contact, upto: upto || '' })
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) {}
+    if (!data || !data.ok) throw new Error((data && data.error) || "הפעולה נכשלה");
+    prefs = { hidden: data.hidden || [], blocked: data.blocked || [] };
+    lastDataHash = "";
+    processMessages(lastRows[0], lastRows[1]);
+}
+
+// מסנן מהשיחות שולחים חסומים והודעות של שיחות שנמחקו. הודעה חדשה יותר מחזירה את השיחה
+function applyPrefs() {
+    if (isTempMode) return;
+    const blocked = new Set(prefs.blocked.map(b => b.contact));
+    const hidden = {};
+    prefs.hidden.forEach(h => { hidden[h.contact] = h.upto; });
+    Object.keys(conversations).forEach(c => {
+        const k = c.toLowerCase();
+        if (blocked.has(k)) { delete conversations[c]; return; }
+        if (hidden[k] !== undefined) {
+            conversations[c] = conversations[c].filter(m => String(m.time) > hidden[k]);
+            if (!conversations[c].length) delete conversations[c];
+        }
+    });
+    if (activeContact && !conversations[activeContact]) closeActiveChat();
+}
+
+function closeActiveChat() {
+    activeContact = null;
+    chatTitleEl.textContent = "בחר שיחה";
+    chatPhoneEl.textContent = "";
+    chatInputArea.classList.add("hidden");
+    document.getElementById("chat-actions").classList.add("hidden");
+    chatMessagesEl.innerHTML = '<div class="empty-state"><span class="material-symbols-rounded empty-state-icon">forum</span><h3>ברוכים הבאים</h3><p>בחר איש קשר או התחל שיחה חדשה</p></div>';
+    if (window.innerWidth <= 768) {
+        chatArea.classList.add("hidden-mobile");
+        sidebar.classList.remove("hidden-mobile");
+    }
+}
+
+function showCustomConfirm(title, text, okText, callback) {
+    showCustomPrompt(title, text, "", () => callback());
+    modalInput.classList.add("hidden");
+    modalOkBtn.textContent = okText;
+    modalOkBtn.focus();
+}
+modalOkBtn.addEventListener("click", () => { modalOkBtn.textContent = "אישור"; });
+modalCancelBtn.addEventListener("click", () => { modalOkBtn.textContent = "אישור"; });
+
+document.getElementById("delete-chat-btn").addEventListener("click", () => {
+    const contact = activeContact;
+    if (!contact) return;
+    const msgs = conversations[contact] || [];
+    const upto = msgs.length ? msgs[msgs.length - 1].time : "9999";
+    showCustomConfirm("מחיקת השיחה", "השיחה עם " + contact + " תימחק מהרשימה. אם תגיע ממנו הודעה חדשה, השיחה תחזור.", "מחיקה", async () => {
+        try { await savePref("hide", contact, upto); }
+        catch (e) { showCustomAlert("שגיאה", e.message); }
+    });
+});
+
+document.getElementById("block-contact-btn").addEventListener("click", () => {
+    const contact = activeContact;
+    if (!contact) return;
+    showCustomConfirm("חסימת השולח", "הודעות מ-" + contact + " לא יוצגו יותר. אפשר לבטל את החסימה מהרשימה השחורה.", "חסימה", async () => {
+        try { await savePref("block", contact); }
+        catch (e) { showCustomAlert("שגיאה", e.message); }
+    });
+});
+
+const prefsModal = document.getElementById("prefs-modal");
+const prefsList = document.getElementById("prefs-list");
+function escPref(t) {
+    return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function renderPrefsList() {
+    let html = '<div class="prefs-h">רשימה שחורה</div>';
+    html += prefs.blocked.length
+        ? prefs.blocked.map(b => '<div class="prefs-row"><b>' + escPref(b.sender) + '</b><button data-act="unblock" data-c="' + escPref(b.contact) + '">ביטול חסימה</button></div>').join('')
+        : '<p style="margin:6px 0 0">אין שולחים חסומים. חוסמים מתוך השיחה עם השולח.</p>';
+    html += '<div class="prefs-h">שיחות שנמחקו</div>';
+    html += prefs.hidden.length
+        ? prefs.hidden.map(h => '<div class="prefs-row"><b>' + escPref(h.sender || h.contact) + '</b><button data-act="unhide" data-c="' + escPref(h.contact) + '">שחזור</button></div>').join('')
+        : '<p style="margin:6px 0 0">אין שיחות שנמחקו.</p>';
+    prefsList.innerHTML = html;
+    prefsList.querySelectorAll("button[data-act]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try { await savePref(btn.dataset.act, btn.dataset.c); renderPrefsList(); }
+            catch (e) { btn.disabled = false; showCustomAlert("שגיאה", e.message); }
+        });
+    });
+}
+document.getElementById("prefs-btn").addEventListener("click", async () => {
+    prefsList.innerHTML = '<p>טוען...</p>';
+    prefsModal.classList.remove("hidden");
+    try { await fetchPrefs(); } catch (e) {}
+    renderPrefsList();
+});
+document.getElementById("prefs-close-btn").addEventListener("click", () => prefsModal.classList.add("hidden"));
 
 function addMessageToConversation(contact, msgObj) {
     if (!contact) return;
@@ -419,6 +544,7 @@ function renderContacts() {
 
 function renderChat(contact, preserveScroll = false) {
     chatTitleEl.textContent = contact;
+    document.getElementById("chat-actions").classList.toggle("hidden", isTempMode);
     // לשולח בשם (למשל GOVil) אי אפשר להשיב
     const canReply = canTemp("send") && !/[a-zA-Zא-ת]/.test(contact);
     chatPhoneEl.textContent = canReply ? "הודעות SMS" : "הודעות SMS · צפייה בלבד";

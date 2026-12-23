@@ -74,6 +74,22 @@ const TABLES = [
         last_error TEXT NOT NULL DEFAULT ''
     )`,
     'CREATE INDEX IF NOT EXISTS idx_sms_notify_status ON sms_notify(status)',
+    // שיחות שנמחקו (הוסתרו) ורשימה שחורה, לפי מספר מערכת. contact = senderKey
+    `CREATE TABLE IF NOT EXISTS sms_hidden (
+        system TEXT NOT NULL,
+        contact TEXT NOT NULL,
+        sender TEXT NOT NULL DEFAULT '',
+        upto TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (system, contact)
+    )`,
+    `CREATE TABLE IF NOT EXISTS sms_blocked (
+        system TEXT NOT NULL,
+        contact TEXT NOT NULL,
+        sender TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (system, contact)
+    )`,
 ];
 
 async function migrate(env) {

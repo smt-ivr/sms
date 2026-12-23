@@ -29,6 +29,16 @@ export default `<!DOCTYPE html>
         </div>
     </div>
 
+    <div id="prefs-modal" class="modal-overlay hidden">
+        <div class="modal-box" style="max-height:85vh; display:flex; flex-direction:column;">
+            <h3>רשימה שחורה ושיחות שנמחקו</h3>
+            <div id="prefs-list" style="overflow:auto; flex:1; min-height:0;"></div>
+            <div class="modal-actions">
+                <button id="prefs-close-btn" style="background:var(--bg-main); width:100%;">סגירה</button>
+            </div>
+        </div>
+    </div>
+
     <div id="custom-modal" class="modal-overlay hidden">
         <div class="modal-box">
             <h3 id="modal-title">כותרת</h3>
@@ -111,6 +121,7 @@ export default `<!DOCTYPE html>
                     <div id="mfa-status-badge" class="mfa-badge hidden"><span class="material-symbols-rounded badge-icon">verified_user</span></div>
                     <button id="refresh-btn" class="icon-btn" title="רענן נתונים"><span class="material-symbols-rounded">refresh</span></button>
                     <button id="new-chat-btn" class="icon-btn" title="שיחה חדשה"><span class="material-symbols-rounded">edit_square</span></button>
+                    <button id="prefs-btn" class="icon-btn hidden" title="רשימה שחורה ושיחות שנמחקו"><span class="material-symbols-rounded">block</span></button>
                     <button id="logout-btn" class="icon-btn" title="התנתק" style="color:var(--danger);"><span class="material-symbols-rounded">logout</span></button>
                 </div>
             </div>
@@ -127,6 +138,10 @@ export default `<!DOCTYPE html>
                         <h2 id="chat-contact-name">בחר שיחה</h2>
                         <span id="chat-contact-phone" class="subtitle"></span>
                     </div>
+                </div>
+                <div id="chat-actions" class="hidden" style="display:flex; gap:4px;">
+                    <button id="block-contact-btn" class="icon-btn" title="חסימת השולח"><span class="material-symbols-rounded">block</span></button>
+                    <button id="delete-chat-btn" class="icon-btn" title="מחיקת השיחה" style="color:var(--danger);"><span class="material-symbols-rounded">delete</span></button>
                 </div>
             </div>
             

@@ -11,6 +11,7 @@ export const ERRORS = {
     BAD_REQUEST:          { status: 400, message: 'בקשה לא תקינה' },
     NOT_FOUND:            { status: 404, message: 'נתיב לא קיים' },
     METHOD_NOT_ALLOWED:   { status: 405, message: 'שיטת בקשה לא נתמכת' },
+    UNAUTHORIZED:         { status: 401, message: 'אין הרשאה, יש להתחבר מחדש' },
 
     // --- קוד זמני ---
     MISSING_TEMP_CODE:    { status: 401, message: 'חסר קוד זמני' },
