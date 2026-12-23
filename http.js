@@ -13,15 +13,15 @@ export const ERRORS = {
     METHOD_NOT_ALLOWED:   { status: 405, message: 'שיטת בקשה לא נתמכת' },
     UNAUTHORIZED:         { status: 401, message: 'אין הרשאה, יש להתחבר מחדש' },
 
-    // --- קוד זמני ---
-    MISSING_TEMP_CODE:    { status: 401, message: 'חסר קוד זמני' },
-    INVALID_TEMP_CODE:    { status: 401, message: 'קוד זמני שגוי' },
-    TEMP_CODE_DISABLED:   { status: 403, message: 'הקוד הזמני מושבת' },
-    TEMP_CODE_EXPIRED:    { status: 403, message: 'הקוד הזמני פג תוקף' },
+    // --- קוד גישה ---
+    MISSING_TEMP_CODE:    { status: 401, message: 'חסר קוד גישה' },
+    INVALID_TEMP_CODE:    { status: 401, message: 'קוד גישה שגוי' },
+    TEMP_CODE_DISABLED:   { status: 403, message: 'קוד הגישה מושבת' },
+    TEMP_CODE_EXPIRED:    { status: 403, message: 'קוד הגישה פג תוקף' },
     OWNER_BLOCKED:        { status: 403, message: 'בעל הקוד חסום במערכת' },
 
     // --- הרשאות ---
-    ACTION_NOT_ALLOWED:   { status: 403, message: 'פעולה זו אינה זמינה דרך קוד זמני' },
+    ACTION_NOT_ALLOWED:   { status: 403, message: 'פעולה זו אינה זמינה דרך קוד גישה' },
     PERMISSION_DENIED:    { status: 403, message: 'אין לקוד זה הרשאה לפעולה המבוקשת' },
     PHONE_NOT_ALLOWED:    { status: 403, message: 'הקוד אינו מורשה למספר זה' },
     IP_NOT_ALLOWED:       { status: 403, message: 'הקוד אינו מורשה לשימוש מכתובת IP זו' },

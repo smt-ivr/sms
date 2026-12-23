@@ -170,7 +170,7 @@ function initUserApp(user) {
     menu.innerHTML = \`
         <div class="menu-item" onclick="loadUserView('systems')"><span class="material-symbols-rounded">dns</span> המערכות שלי</div>
         <div class="menu-item" onclick="loadUserView('logs')"><span class="material-symbols-rounded">history</span> היסטוריית כניסות</div>
-        \${user.allow_temp_codes ? \`<div class="menu-item" onclick="loadUserView('temp_codes')"><span class="material-symbols-rounded">timer</span> קודים זמניים (Proxy)</div>\` : ''}
+        \${user.allow_temp_codes ? \`<div class="menu-item" onclick="loadUserView('temp_codes')"><span class="material-symbols-rounded">timer</span> קודי גישה (Proxy)</div>\` : ''}
         <div class="menu-item" onclick="loadUserView('notify')"><span class="material-symbols-rounded">notifications_active</span> התראות במייל</div>
     \`;
     loadUserView('systems');
@@ -290,7 +290,7 @@ window.openAdminUserModal = function(id=null, code='', name='', max=5, blocked=0
         </div>
         <div class="form-group" style="display:flex; align-items:center; gap:10px; margin-top:10px;">
             <input type="checkbox" id="m-temp-codes" \${allowTemp ? 'checked' : ''} style="width:18px; height:18px;">
-            <label style="margin:0; font-size:15px; color:var(--success)">הרשאה להנפקת קודים זמניים (Proxy)</label>
+            <label style="margin:0; font-size:15px; color:var(--success)">הרשאה להנפקת קודי גישה (Proxy)</label>
         </div>
     \`;
     document.getElementById('modal-save-btn').onclick = async () => {
@@ -364,7 +364,7 @@ async function loadUserView(view) {
     }
 
     if(view === 'temp_codes') {
-        setTopbar('ניהול קודים זמניים', 'timer');
+        setTopbar('ניהול קודי גישה', 'timer');
         const codes = await apiCall('/api/user/temp_codes');
         const { systems, client_ip } = await apiCall('/api/user/data');
         myIp = client_ip || '';
@@ -376,7 +376,7 @@ async function loadUserView(view) {
                     <button class="btn-primary" onclick="openTempCodeModal('\${encodeURIComponent(JSON.stringify(systems))}')"><span class="material-symbols-rounded">add</span> הנפק קוד</button>
                 </div>
                 <div class="table-scroll"><table class="compact-table">
-                    <tr><th>קוד זמני</th><th>תיאור</th><th>מערכת מקושרת</th><th>שולחים מורשים</th><th>הגבלת IP</th><th>הרשאות</th><th>תוקף</th><th>שימושים</th><th>סטטוס</th><th>פעולות</th></tr>
+                    <tr><th>קוד גישה</th><th>תיאור</th><th>מערכת מקושרת</th><th>שולחים מורשים</th><th>הגבלת IP</th><th>הרשאות</th><th>תוקף</th><th>שימושים</th><th>סטטוס</th><th>פעולות</th></tr>
                     \${codes.map(c => {
                         const isExpired = Date.now() > c.expires_at;
                         const timeStr = fmtExpiry(c.expires_at);
@@ -390,7 +390,8 @@ async function loadUserView(view) {
                         const perms = [
                             c.allow_incoming ? 'נכנסות' : null,
                             c.allow_outgoing ? 'יוצאות' : null,
-                            c.allow_send ? 'שליחה' : null
+                            c.allow_send ? 'שליחה' : null,
+                            c.allow_manage ? 'מחיקה וחסימה' : null
                         ].filter(Boolean);
                         tempCodesCache[c.id] = c;
                         return \`<tr>
@@ -456,7 +457,7 @@ window.openTempCodeModal = function(systemsJson) {
     
     scopeSystemId = null;
     sendersCache = [];
-    document.getElementById('modal-title').textContent = 'הנפקת קוד זמני חדש';
+    document.getElementById('modal-title').textContent = 'הנפקת קוד גישה חדש';
     document.getElementById('modal-save-btn').textContent = 'הנפק קוד';
     document.getElementById('modal-body').innerHTML = \`
         <div class="form-group"><label>בחר מערכת</label>
@@ -866,7 +867,7 @@ function escapeHtml(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-// שדות ההרשאה של קוד זמני (משותף להנפקה ולעריכה)
+// שדות ההרשאה של קוד גישה (משותף להנפקה ולעריכה)
 function tempScopeFields(c) {
     const phones = (c.allowed_phones || '').split(',').filter(Boolean).join('\\n');
     const ips = (c.allowed_ips || '').split(',').filter(Boolean).join('\\n');
@@ -894,6 +895,7 @@ function tempScopeFields(c) {
         \${cb('t-allow-in', c.allow_incoming, 'צפייה בהודעות נכנסות')}
         \${cb('t-allow-out', c.allow_outgoing, 'צפייה בהודעות יוצאות')}
         \${cb('t-allow-send', c.allow_send, 'שליחת הודעות (רק למספרים המורשים, אם הוגבלו)', 'var(--danger)')}
+        \${cb('t-allow-manage', c.allow_manage, 'מחיקת שיחות וחסימת שולחים (משפיע גם אצלך)', 'var(--danger)')}
 
         <hr style="border:none; border-top:1px solid #e2e8f0; margin:20px 0;">
         <div class="form-group"><label>הגבלת IP (כתובת או טווח CIDR בכל שורה, ריק = מכל מקום)</label>
@@ -911,6 +913,7 @@ function readTempScopeFields() {
         allowIncoming: document.getElementById('t-allow-in').checked,
         allowOutgoing: document.getElementById('t-allow-out').checked,
         allowSend: document.getElementById('t-allow-send').checked,
+        allowManage: document.getElementById('t-allow-manage').checked,
         allowedIps: document.getElementById('t-ips').value,
         lockFirstIp: document.getElementById('t-lock-ip').checked
     };

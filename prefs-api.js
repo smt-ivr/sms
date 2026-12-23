@@ -8,7 +8,8 @@
 //   POST /sms/api/prefs          כותרת x-ym-token   גוף: { action: hide|unhide|block|unblock, contact, upto? }
 //
 //   hide:  מסתיר את השיחה עד ההודעה האחרונה (upto). הודעה חדשה מאותו מספר מחזירה את השיחה.
-//   block: הודעות מהשולח לא מוצגות (גם למי שנכנס עם קוד זמני של המערכת).
+//   block: הודעות מהשולח לא מוצגות (גם בכניסה עם קוד גישה של המערכת).
+//   קוד גישה עם הרשאת allow_manage עושה את אותו הדבר דרך /sms/api/proxy/Prefs
 
 import { ok, fail, senderKey, normalizePhone, isPhoneLike } from './http.js';
 import { callYm } from './ym.js';
@@ -40,7 +41,7 @@ export async function loadPrefs(env, system) {
     };
 }
 
-// סינון שורות לפי הרשימה השחורה והשיחות שנמחקו (לשימוש הפרוקסי של קודים זמניים)
+// סינון שורות לפי הרשימה השחורה והשיחות שנמחקו (לשימוש הפרוקסי של קודי גישה)
 export function filterByPrefs(rows, prefs, getPhone, getTime) {
     const blocked = new Set(prefs.blocked.map((b) => b.contact));
     const hidden = new Map(prefs.hidden.map((h) => [h.contact, h.upto]));
@@ -50,6 +51,37 @@ export function filterByPrefs(rows, prefs, getPhone, getTime) {
         if (hidden.has(k) && String(getTime(r) || '') <= hidden.get(k)) return false;
         return true;
     });
+}
+
+// ביצוע פעולה (hide / unhide / block / unblock). allowedKeys - הגבלה למספרים מסוימים (קוד גישה מוגבל)
+export async function applyPrefAction(env, system, body, allowedKeys = null) {
+    const raw = String(body.contact ?? '').trim().slice(0, 40);
+    if (!raw) return fail('BAD_REQUEST', 'חסר מספר', { field: 'contact' });
+    const contact = senderKey(raw);
+    if (allowedKeys && !allowedKeys.includes(contact)) return fail('PHONE_NOT_ALLOWED', `הקוד אינו מורשה למספר ${raw}`);
+    const sender = isPhoneLike(raw) ? normalizePhone(raw) : raw;
+    const now = Date.now();
+
+    switch (body.action) {
+        case 'hide':
+            await env.DB.prepare(`INSERT INTO sms_hidden (system, contact, sender, upto, created_at) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(system, contact) DO UPDATE SET upto = excluded.upto, sender = excluded.sender, created_at = excluded.created_at`)
+                .bind(system, contact, sender, String(body.upto || '').slice(0, 30), now).run();
+            break;
+        case 'unhide':
+            await env.DB.prepare('DELETE FROM sms_hidden WHERE system = ? AND contact = ?').bind(system, contact).run();
+            break;
+        case 'block':
+            await env.DB.prepare('INSERT OR IGNORE INTO sms_blocked (system, contact, sender, created_at) VALUES (?, ?, ?, ?)')
+                .bind(system, contact, sender, now).run();
+            break;
+        case 'unblock':
+            await env.DB.prepare('DELETE FROM sms_blocked WHERE system = ? AND contact = ?').bind(system, contact).run();
+            break;
+        default:
+            return fail('BAD_REQUEST', 'פעולה לא מוכרת', { field: 'action' });
+    }
+    return null;
 }
 
 export default async function handlePrefsApi(request, env) {
@@ -65,31 +97,8 @@ export default async function handlePrefsApi(request, env) {
 
         let body = {};
         try { body = await request.json(); } catch (e) { return fail('BAD_REQUEST', 'גוף הבקשה אינו JSON תקין'); }
-        const raw = String(body.contact ?? '').trim().slice(0, 40);
-        if (!raw) return fail('BAD_REQUEST', 'חסר מספר', { field: 'contact' });
-        const contact = senderKey(raw);
-        const sender = isPhoneLike(raw) ? normalizePhone(raw) : raw;
-        const now = Date.now();
-
-        switch (body.action) {
-            case 'hide':
-                await env.DB.prepare(`INSERT INTO sms_hidden (system, contact, sender, upto, created_at) VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT(system, contact) DO UPDATE SET upto = excluded.upto, sender = excluded.sender, created_at = excluded.created_at`)
-                    .bind(system, contact, sender, String(body.upto || '').slice(0, 30), now).run();
-                break;
-            case 'unhide':
-                await env.DB.prepare('DELETE FROM sms_hidden WHERE system = ? AND contact = ?').bind(system, contact).run();
-                break;
-            case 'block':
-                await env.DB.prepare('INSERT OR IGNORE INTO sms_blocked (system, contact, sender, created_at) VALUES (?, ?, ?, ?)')
-                    .bind(system, contact, sender, now).run();
-                break;
-            case 'unblock':
-                await env.DB.prepare('DELETE FROM sms_blocked WHERE system = ? AND contact = ?').bind(system, contact).run();
-                break;
-            default:
-                return fail('BAD_REQUEST', 'פעולה לא מוכרת', { field: 'action' });
-        }
+        const err = await applyPrefAction(env, system, body);
+        if (err) return err;
         return ok({ system, ...(await loadPrefs(env, system)) });
     } catch (e) {
         console.error('Prefs Error:', e);

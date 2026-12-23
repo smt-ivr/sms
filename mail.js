@@ -36,7 +36,7 @@ const C = {
 };
 
 // ------------------------------------------
-//  תבנית מייל: גישה עם קוד זמני
+//  תבנית מייל: גישה עם קוד גישה
 // ------------------------------------------
 export function tempCodeMail({ code, link, clickUrl, pixelUrl, recipientName, senderName, message, phones, permissions, expiresAt }) {
     const href = clickUrl || link; // הקישור בכפתור עובר דרך מונה הלחיצות
@@ -49,6 +49,7 @@ export function tempCodeMail({ code, link, clickUrl, pixelUrl, recipientName, se
         permissions.incoming ? ['צפייה בהודעות נכנסות', true] : null,
         permissions.outgoing ? ['צפייה בהודעות יוצאות', true] : null,
         permissions.send ? ['שליחת הודעות', true] : ['שליחת הודעות', false],
+        permissions.manage ? ['מחיקת שיחות וחסימת שולחים', true] : null,
     ].filter(Boolean);
 
     const greeting = recipientName ? `שלום ${recipientName},` : 'שלום,';

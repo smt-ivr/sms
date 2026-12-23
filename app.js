@@ -33,7 +33,7 @@ const modalOkBtn = document.getElementById("modal-ok-btn");
 const modalCancelBtn = document.getElementById("modal-cancel-btn");
 let modalCallback = null;
 
-// הרשאות הקוד הזמני (מתקבל מ-/api/proxy/info)
+// הרשאות קוד הגישה (מתקבל מ-/api/proxy/info)
 let tempInfo = null;
 // קודי שגיאה מהפרוקסי שמחייבים התנתקות
 const TEMP_AUTH_ERRORS = ["MISSING_TEMP_CODE", "INVALID_TEMP_CODE", "TEMP_CODE_DISABLED", "TEMP_CODE_EXPIRED", "OWNER_BLOCKED", "IP_NOT_ALLOWED"];
@@ -128,7 +128,7 @@ function cleanUrl() {
 async function verifyAndLoad() {
     if (isTempMode) {
         loader.classList.remove("hidden");
-        loaderTextMain.textContent = "מאמת קוד זמני...";
+        loaderTextMain.textContent = "מאמת קוד גישה...";
         try {
             const data = await proxyRequest("info");
             tempInfo = data.tempCode;
@@ -174,7 +174,7 @@ async function verifyAndLoad() {
     });
 }
 
-// התאמת הממשק להרשאות של הקוד הזמני
+// התאמת הממשק להרשאות של קוד הגישה
 function applyTempRestrictions() {
     const phonesText = tempInfo.restricted ? tempInfo.phones.join(", ") : "כל המספרים";
     const expires = tempInfo.permanent
@@ -194,6 +194,7 @@ function applyTempRestrictions() {
     // שיחה חדשה מותרת רק אם יש הרשאת שליחה ואין הגבלת מספרים
     const allowNewChat = tempInfo.permissions.send && !tempInfo.restricted;
     document.getElementById("new-chat-btn").classList.toggle("hidden", !allowNewChat);
+    document.getElementById("prefs-btn").classList.toggle("hidden", !canManage());
 }
 
 function showApp() {
@@ -322,7 +323,7 @@ async function loadAllMessages(isSilent = false) {
         const [dataIn, dataOut] = await Promise.all([
             canTemp("incoming") ? apiFetch('GetIncomingSms', 'limit=3000') : empty,
             canTemp("outgoing") ? apiFetch('GetSmsOutLog', 'limit=3000') : empty,
-            isTempMode ? null : fetchPrefs().catch(() => null),
+            fetchPrefs().catch(() => null),
         ]);
 
         if (dataIn.responseStatus !== "OK" || dataOut.responseStatus !== "OK") throw new Error("Token invalid");
@@ -333,7 +334,7 @@ async function loadAllMessages(isSilent = false) {
 
         processMessages(dataIn.rows || [], dataOut.rows || []);
     } catch (e) {
-        // שגיאת הרשאה של קוד זמני (פג תוקף / הושבת) - התנתקות גם בריענון שקט
+        // שגיאת הרשאה של קוד גישה (פג תוקף / הושבת) - התנתקות גם בריענון שקט
         if (e instanceof ApiError && TEMP_AUTH_ERRORS.includes(e.code)) {
             logoutProcess();
             showError(e.message);
@@ -367,7 +368,7 @@ function processMessages(inboxRows, outboxRows) {
         conversations[contact].sort((a, b) => new Date(a.time.replace(" ", "T")) - new Date(b.time.replace(" ", "T")));
     }
     applyPrefs();
-    // קוד זמני המוגבל לכמה מספרים - מציגים אותם תמיד ברשימה גם בלי הודעות
+    // קוד גישה המוגבל לכמה מספרים - מציגים אותם תמיד ברשימה גם בלי הודעות
     // (השוואה ללא תלות באותיות גדולות/קטנות - למשל GOVil / govil)
     const findContact = (p) => Object.keys(conversations).find(k => k.toLowerCase() === normalizePhone(p).toLowerCase());
     if (isTempMode && tempInfo && tempInfo.restricted) {
@@ -391,17 +392,30 @@ function processMessages(inboxRows, outboxRows) {
 // ------------------------------------------
 //  מחיקת שיחות ורשימה שחורה
 // ------------------------------------------
+// בעל המערכת - תמיד. קוד גישה - רק עם הרשאת מחיקה וחסימה
+function canManage() {
+    return !isTempMode || !!(tempInfo && tempInfo.permissions.manage);
+}
+
 async function fetchPrefs() {
-    const res = await fetch('/sms/api/prefs', { headers: { 'x-ym-token': token } });
-    const data = await res.json();
+    if (!canManage()) return prefs;
+    let data;
+    if (isTempMode) {
+        data = await proxyRequest("Prefs");
+    } else {
+        const res = await fetch('/sms/api/prefs', { headers: { 'x-ym-token': token } });
+        data = await res.json();
+    }
     if (data && data.ok) prefs = { hidden: data.hidden || [], blocked: data.blocked || [] };
     return prefs;
 }
 
 async function savePref(action, contact, upto) {
-    const res = await fetch('/sms/api/prefs', {
+    const res = await fetch(isTempMode ? '/sms/api/proxy/Prefs' : '/sms/api/prefs', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-ym-token': token },
+        headers: isTempMode
+            ? { 'Content-Type': 'application/json', 'x-temp-code': token }
+            : { 'Content-Type': 'application/json', 'x-ym-token': token },
         body: JSON.stringify({ action, contact, upto: upto || '' })
     });
     let data = null;
@@ -409,12 +423,13 @@ async function savePref(action, contact, upto) {
     if (!data || !data.ok) throw new Error((data && data.error) || "הפעולה נכשלה");
     prefs = { hidden: data.hidden || [], blocked: data.blocked || [] };
     lastDataHash = "";
-    processMessages(lastRows[0], lastRows[1]);
+    // בקוד גישה השרת מסנן את ההודעות - טוענים מחדש (כדי ששחזור יחזיר את השיחה)
+    if (isTempMode) await loadAllMessages(true);
+    else processMessages(lastRows[0], lastRows[1]);
 }
 
 // מסנן מהשיחות שולחים חסומים והודעות של שיחות שנמחקו. הודעה חדשה יותר מחזירה את השיחה
 function applyPrefs() {
-    if (isTempMode) return;
     const blocked = new Set(prefs.blocked.map(b => b.contact));
     const hidden = {};
     prefs.hidden.forEach(h => { hidden[h.contact] = h.upto; });
@@ -544,7 +559,7 @@ function renderContacts() {
 
 function renderChat(contact, preserveScroll = false) {
     chatTitleEl.textContent = contact;
-    document.getElementById("chat-actions").classList.toggle("hidden", isTempMode);
+    document.getElementById("chat-actions").classList.toggle("hidden", !canManage());
     // לשולח בשם (למשל GOVil) אי אפשר להשיב
     const canReply = canTemp("send") && !/[a-zA-Zא-ת]/.test(contact);
     chatPhoneEl.textContent = canReply ? "הודעות SMS" : "הודעות SMS · צפייה בלבד";
@@ -686,7 +701,7 @@ async function smtEnter() {
     } catch (e) { return false; }
 }
 
-// כניסה עם קוד אישי או קוד זמני (מהכפתור או מהקישור ?code=)
+// כניסה עם קוד אישי או קוד גישה (מהכפתור או מהקישור ?code=)
 async function loginWithCode(code) {
     if (!code) return showError("נא להזין קוד התחברות.");
 
@@ -709,7 +724,7 @@ async function loginWithCode(code) {
             }
         }
 
-        // ניסיון כקוד זמני - הפרוקסי מחזיר קוד שגיאה מדויק
+        // ניסיון כקוד גישה - הפרוקסי מחזיר קוד שגיאה מדויק
         const tempRes = await fetch('/sms/api/proxy/info', { headers: { 'x-temp-code': code } });
         let tempData = null;
         try { tempData = await tempRes.json(); } catch (e) {}

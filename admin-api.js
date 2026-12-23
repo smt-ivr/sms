@@ -4,7 +4,7 @@ import { callYm } from './ym.js';
 import { tempCodeMail, sendMail, validEmail } from './mail.js';
 import { ensureSchema } from './schema.js';
 
-// קריאת הגדרות ההרשאה של קוד זמני מגוף הבקשה
+// קריאת הגדרות ההרשאה של קוד גישה מגוף הבקשה
 function parseTempScope(body) {
     // מספרי טלפון או שמות שולחים (למשל GOVil). שורה / פסיק = הפרדה
     const rawPhones = Array.isArray(body.allowedPhones)
@@ -43,6 +43,7 @@ function parseTempScope(body) {
         allow_incoming: flag(body.allowIncoming, 1),
         allow_outgoing: flag(body.allowOutgoing, 1),
         allow_send: flag(body.allowSend, 0),
+        allow_manage: flag(body.allowManage, 0),
         label: String(body.label || '').trim().slice(0, 100),
     };
     if (!scope.allow_incoming && !scope.allow_outgoing && !scope.allow_send) {
@@ -148,7 +149,7 @@ export default async function handleAdminApi(request, env) {
                 }
                 if (path.endsWith('/codes')) {
                     const conflict = await env.DB.prepare('SELECT id FROM temp_codes WHERE UPPER(temp_code) = UPPER(?) AND expires_at > ?').bind(body.code, Date.now()).first();
-                    if(conflict) return json({ error: 'הקוד הסודי כבר בשימוש כקוד זמני במערכת' }, { status: 400 });
+                    if(conflict) return json({ error: 'הקוד הסודי כבר בשימוש כקוד גישה במערכת' }, { status: 400 });
                     
                     const mail = await checkEmail(env, body.email, 0);
                     if (mail.error) return json({ error: mail.error }, { status: 400 });
@@ -162,7 +163,7 @@ export default async function handleAdminApi(request, env) {
                 if (path.includes('/codes/')) {
                     const id = path.split('/').pop();
                     const conflict = await env.DB.prepare('SELECT id FROM temp_codes WHERE UPPER(temp_code) = UPPER(?) AND expires_at > ?').bind(body.code, Date.now()).first();
-                    if(conflict) return json({ error: 'הקוד הסודי כבר בשימוש כקוד זמני במערכת' }, { status: 400 });
+                    if(conflict) return json({ error: 'הקוד הסודי כבר בשימוש כקוד גישה במערכת' }, { status: 400 });
 
                     const mail = await checkEmail(env, body.email, id);
                     if (mail.error) return json({ error: mail.error }, { status: 400 });
@@ -198,7 +199,7 @@ export default async function handleAdminApi(request, env) {
                         .bind(historyMatch[1], currentUser.id).all();
                     return json({ ok: true, emails: results });
                 }
-                // רשימת השולחים שכתבו למערכת - לבחירה בהגבלת קוד זמני
+                // רשימת השולחים שכתבו למערכת - לבחירה בהגבלת קוד גישה
                 const sendersMatch = path.match(/\/api\/user\/systems\/(\d+)\/senders$/);
                 if (sendersMatch) {
                     const sys = await env.DB.prepare('SELECT token FROM system_tokens WHERE id = ? AND code_id = ?').bind(sendersMatch[1], currentUser.id).first();
@@ -246,10 +247,10 @@ export default async function handleAdminApi(request, env) {
                 }
             }
             if (method === 'POST') {
-                // שליחת קוד זמני במייל מעוצב עם קישור כניסה ישירה (preview=true מחזיר רק את ה-HTML)
+                // שליחת קוד גישה במייל מעוצב עם קישור כניסה ישירה (preview=true מחזיר רק את ה-HTML)
                 const mailMatch = path.match(/\/api\/user\/temp_codes\/(\d+)\/email$/);
                 if (mailMatch) {
-                    if (!currentUser.allow_temp_codes) return fail('PERMISSION_DENIED', 'אין הרשאה לקודים זמניים');
+                    if (!currentUser.allow_temp_codes) return fail('PERMISSION_DENIED', 'אין הרשאה לקודי גישה');
                     const body = await request.json().catch(() => ({}));
                     const tc = await env.DB.prepare('SELECT * FROM temp_codes WHERE id = ? AND code_id = ?').bind(mailMatch[1], currentUser.id).first();
                     if (!tc) return fail('NOT_FOUND', 'הקוד לא נמצא בחשבון שלך');
@@ -269,7 +270,7 @@ export default async function handleAdminApi(request, env) {
                         senderName: currentUser.owner_name,
                         message: String(body.message || '').trim().slice(0, 1000),
                         phones: String(tc.allowed_phones || '').split(',').filter(Boolean),
-                        permissions: { incoming: !!tc.allow_incoming, outgoing: !!tc.allow_outgoing, send: !!tc.allow_send },
+                        permissions: { incoming: !!tc.allow_incoming, outgoing: !!tc.allow_outgoing, send: !!tc.allow_send, manage: !!tc.allow_manage },
                         expiresAt: tc.expires_at,
                     });
                     if (body.preview) return json({ ok: true, subject: mail.subject, html: mail.html });
@@ -324,10 +325,10 @@ export default async function handleAdminApi(request, env) {
 
                     const expiresAt = expiry.expiresAt;
                     await env.DB.prepare(`INSERT INTO temp_codes
-                        (code_id, system_id, temp_code, expires_at, allowed_phones, allow_incoming, allow_outgoing, allow_send, label, allowed_ips, lock_first_ip)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+                        (code_id, system_id, temp_code, expires_at, allowed_phones, allow_incoming, allow_outgoing, allow_send, allow_manage, label, allowed_ips, lock_first_ip)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
                         .bind(currentUser.id, body.systemId, tempCodeStr, expiresAt,
-                              scope.phones, scope.allow_incoming, scope.allow_outgoing, scope.allow_send, scope.label,
+                              scope.phones, scope.allow_incoming, scope.allow_outgoing, scope.allow_send, scope.allow_manage, scope.label,
                               scope.ips, scope.lock_first_ip).run();
                     return json({ success: true, ok: true, temp_code: tempCodeStr, expires_at: expiresAt });
                 }
@@ -377,8 +378,8 @@ export default async function handleAdminApi(request, env) {
                     } else if (body.action === 'scope') {
                         const scope = parseTempScope(body);
                         if (scope.error) return scope.error;
-                        await env.DB.prepare('UPDATE temp_codes SET allowed_phones = ?, allow_incoming = ?, allow_outgoing = ?, allow_send = ?, label = ?, allowed_ips = ?, lock_first_ip = ? WHERE id = ? AND code_id = ?')
-                            .bind(scope.phones, scope.allow_incoming, scope.allow_outgoing, scope.allow_send, scope.label,
+                        await env.DB.prepare('UPDATE temp_codes SET allowed_phones = ?, allow_incoming = ?, allow_outgoing = ?, allow_send = ?, allow_manage = ?, label = ?, allowed_ips = ?, lock_first_ip = ? WHERE id = ? AND code_id = ?')
+                            .bind(scope.phones, scope.allow_incoming, scope.allow_outgoing, scope.allow_send, scope.allow_manage, scope.label,
                                   scope.ips, scope.lock_first_ip, id, currentUser.id).run();
                     } else {
                         return fail('BAD_REQUEST', 'פעולה לא מוכרת', { field: 'action' });

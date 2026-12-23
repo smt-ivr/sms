@@ -11,6 +11,7 @@
 //   label           - תיאור חופשי לקוד (למי הוא ניתן)
 //   allowed_ips     - כתובות / טווחי CIDR מותרים, מופרדים בפסיקים. ריק = מכל מקום.
 //   lock_first_ip   - נעילה אוטומטית לכתובת ה-IP של הכניסה הראשונה
+//   allow_manage    - מחיקת שיחות וחסימת שולחים (משפיע על כל המערכת)
 
 const TEMP_CODE_COLUMNS = [
     ['allowed_phones', "TEXT NOT NULL DEFAULT ''"],
@@ -20,6 +21,7 @@ const TEMP_CODE_COLUMNS = [
     ['label',          "TEXT NOT NULL DEFAULT ''"],
     ['allowed_ips',    "TEXT NOT NULL DEFAULT ''"],
     ['lock_first_ip',  'INTEGER NOT NULL DEFAULT 0'],
+    ['allow_manage',   'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 let schemaReady = null;
@@ -35,7 +37,7 @@ export function ensureSchema(env) {
 }
 
 // טבלאות חדשות
-//   mail_log    - מיילים שנשלחו עם קוד זמני: מתי נפתחו ומתי לחצו על הקישור
+//   mail_log    - מיילים שנשלחו עם קוד גישה: מתי נפתחו ומתי לחצו על הקישור
 //   sms_notify  - הרשמות לקבלת מייל על כל SMS נכנס (דורשות אישור מהמייל)
 const TABLES = [
     `CREATE TABLE IF NOT EXISTS mail_log (

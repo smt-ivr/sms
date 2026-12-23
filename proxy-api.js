@@ -1,5 +1,5 @@
 // ==========================================
-//  Proxy לקודים זמניים מול ימות המשיח
+//  Proxy לקודי גישה מול ימות המשיח
 // ==========================================
 // הטוקן האמיתי לא נחשף לעולם. הפרוקסי מעביר רק פעולות מוגדרות מראש,
 // בודק הרשאות לכל קוד, ומסנן הודעות לפי המספרים שהקוד מורשה אליהם.
@@ -16,7 +16,7 @@
 import { ok, fail, normalizePhone, senderKey, isPermanent, ipAllowed } from './http.js';
 import { callYm } from './ym.js';
 import { ensureSchema } from './schema.js';
-import { systemOf, loadPrefs, filterByPrefs } from './prefs-api.js';
+import { systemOf, loadPrefs, filterByPrefs, applyPrefAction } from './prefs-api.js';
 
 const DEFAULT_LIMIT = 3000;
 const MAX_LIMIT = 5000;
@@ -26,6 +26,7 @@ const ACTIONS = {
     GetIncomingSms: { permission: 'allow_incoming', handler: getIncoming },
     GetSmsOutLog:   { permission: 'allow_outgoing', handler: getOutgoing },
     SendSms:        { permission: 'allow_send',     handler: sendSms },
+    Prefs:          { permission: 'allow_manage',   handler: managePrefs },
 };
 
 export default async function handleProxyApi(request, env) {
@@ -38,14 +39,14 @@ export default async function handleProxyApi(request, env) {
         const action = url.pathname.replace(/^(\/sms)?\/api\/proxy\/?/, '').replace(/\/+$/, '');
         if (!action) return fail('NOT_FOUND', 'יש לציין פעולה בנתיב');
         if (action !== 'info' && !ACTIONS[action]) {
-            return fail('ACTION_NOT_ALLOWED', `הפעולה "${action}" אינה זמינה דרך קוד זמני`, {
+            return fail('ACTION_NOT_ALLOWED', `הפעולה "${action}" אינה זמינה דרך קוד גישה`, {
                 allowedActions: ['info', ...Object.keys(ACTIONS)],
             });
         }
 
         await ensureSchema(env);
 
-        // --- אימות הקוד הזמני ---
+        // --- אימות קוד הגישה ---
         const auth = await loadTempCode(request, env);
         if (auth.error) return auth.error;
         const ctx = auth.ctx;
@@ -92,7 +93,7 @@ async function loadTempCode(request, env) {
 
     if (!record) return { error: fail('INVALID_TEMP_CODE') };
     if (record.owner_blocked === 1) return { error: fail('OWNER_BLOCKED') };
-    if (!record.owner_allow_temp) return { error: fail('TEMP_CODE_DISABLED', 'הרשאת הקודים הזמניים של בעל הקוד בוטלה') };
+    if (!record.owner_allow_temp) return { error: fail('TEMP_CODE_DISABLED', 'הרשאת קודי הגישה של בעל הקוד בוטלה') };
     if (record.is_active !== 1) return { error: fail('TEMP_CODE_DISABLED') };
     if (Date.now() > record.expires_at) return { error: fail('TEMP_CODE_EXPIRED', undefined, { expiredAt: record.expires_at }) };
 
@@ -130,6 +131,7 @@ function describe(ctx) {
             incoming: !!r.allow_incoming,
             outgoing: !!r.allow_outgoing,
             send: !!r.allow_send,
+            manage: !!r.allow_manage,
         },
     };
 }
@@ -139,6 +141,7 @@ function permissionMessage(permission) {
         allow_incoming: 'לקוד זה אין הרשאה לצפות בהודעות נכנסות',
         allow_outgoing: 'לקוד זה אין הרשאה לצפות בהודעות יוצאות',
         allow_send: 'לקוד זה אין הרשאה לשלוח הודעות',
+        allow_manage: 'לקוד זה אין הרשאה למחוק שיחות ולחסום שולחים',
     }[permission];
 }
 
@@ -210,7 +213,24 @@ async function sendSms(ctx, params) {
     return ok({ responseStatus: 'OK', action: 'SendSms', phones, ...rest });
 }
 
-// הרשימה השחורה והשיחות שנמחקו של בעל המערכת חלות גם על מי שנכנס עם קוד זמני
+// מחיקת שיחות וחסימת שולחים (הרשאת allow_manage). GET - הרשימות, POST עם action - פעולה
+// קוד מוגבל רואה ומשנה רק את המספרים המורשים לו
+async function managePrefs(ctx, params) {
+    const system = await systemOf(ctx.record.real_token);
+    if (!system) return fail('UPSTREAM_REJECTED', 'לא ניתן לזהות את המערכת מול ימות המשיח');
+    if (params.action) {
+        const err = await applyPrefAction(ctx.env, system, params, ctx.restricted ? ctx.keys : null);
+        if (err) return err;
+    }
+    const prefs = await loadPrefs(ctx.env, system);
+    if (ctx.restricted) {
+        prefs.hidden = prefs.hidden.filter((h) => ctx.keys.includes(h.contact));
+        prefs.blocked = prefs.blocked.filter((b) => ctx.keys.includes(b.contact));
+    }
+    return ok({ responseStatus: 'OK', ...prefs });
+}
+
+// הרשימה השחורה והשיחות שנמחקו של בעל המערכת חלות גם על מי שנכנס עם קוד גישה
 async function applyPrefs(ctx, rows, getPhone, getTime) {
     try {
         const system = await systemOf(ctx.record.real_token);

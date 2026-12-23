@@ -83,7 +83,7 @@ export default `<!DOCTYPE html>
 
             <div class="login-section primary-login">
                 <h4><span class="material-symbols-rounded">vpn_key</span> כניסה מהירה (קוד)</h4>
-                <p>הזן את הקוד האישי הקבוע או הזמני שלך.</p>
+                <p>הזן את הקוד האישי או קוד הגישה שלך.</p>
                 <div class="input-group">
                     <input type="password" id="personal-code-input" placeholder="הכנס קוד התחברות..." />
                     <button id="login-personal-code-btn" class="btn-primary">התחברות מאובטחת</button>
