@@ -28,7 +28,7 @@ export async function getMailKey(env) {
 
 export const validEmail = (e) => /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(String(e || ''));
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FONT = `system-ui,-apple-system,'Segoe UI',Arial,sans-serif`;
 const C = {
     bg: '#eef2f7', card: '#ffffff', border: '#e2e8f0', text: '#0f172a', body: '#334155', muted: '#64748b',
@@ -161,7 +161,7 @@ export async function sendMail(env, { to, subject, html, text, fromName, headers
 // ------------------------------------------
 //  מעטפת משותפת למיילים הקצרים (אישור הרשמה / התראת SMS)
 // ------------------------------------------
-function shell({ title, preheader, inner, footer }) {
+export function shell({ title, preheader, inner, footer }) {
     return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:${C.bg};font-family:${FONT}" dir="rtl">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader)}</div>
@@ -186,7 +186,7 @@ function shell({ title, preheader, inner, footer }) {
 </td></tr></table></body></html>`;
 }
 
-const button = (url, label) => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 18px"><tr>
+export const button = (url, label) => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 18px"><tr>
     <td style="border-radius:12px;background:${C.primary}" bgcolor="${C.primary}">
     <a href="${esc(url)}" style="display:inline-block;padding:13px 34px;font-size:16px;font-weight:800;color:#ffffff;text-decoration:none;border-radius:12px;font-family:${FONT}">${esc(label)}</a></td></tr></table>`;
 
