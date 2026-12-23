@@ -9,6 +9,12 @@ export default `<!DOCTYPE html>
     <link rel="stylesheet" href="/sms/style.css">
 </head>
 <body>
+    <div id="v2-banner" style="position:sticky;top:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:#1d4ed8;color:#fff;font:600 15px/1.4 Heebo,system-ui,Arial,sans-serif;direction:rtl;text-align:center">
+        <span>✨ יצאה גרסה חדשה למערכת ההודעות: עיצוב חדש, מהיר יותר, עם אנשי קשר, רשימה שחורה והתראות במייל</span>
+        <a id="v2-banner-link" href="/sms/v2/" style="background:#fff;color:#1d4ed8;padding:6px 16px;border-radius:999px;text-decoration:none;font-weight:800;white-space:nowrap">מעבר לגרסה החדשה ←</a>
+    </div>
+    <script>(function(){var q=new URLSearchParams(location.search).get('code');if(q)document.getElementById('v2-banner-link').href='/sms/v2/?code='+encodeURIComponent(q);})();</script>
+
 
     <div id="loader" class="loader-overlay hidden">
         <div>

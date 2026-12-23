@@ -195,7 +195,7 @@ async function aesKey(secret) {
     return keyCache.get(secret);
 }
 export async function encryptSecret(env, plain) {
-    if (!env.V2_SECRET) return 'p:' + plain;
+    if (!env.V2_SECRET) fail('INTERNAL_ERROR', 'מפתח ההצפנה של השרת (V2_SECRET) לא הוגדר');
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(env.V2_SECRET), enc.encode(plain));
     return `g1:${toB64(iv)}:${toB64(ct)}`;

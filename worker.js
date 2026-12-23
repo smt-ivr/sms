@@ -10,12 +10,21 @@ import adminCssContent from './admin-css.js';
 import adminAppJsContent from './admin-app.js';
 import { fail } from './http.js';
 import { handleTracking } from './tracking.js';
-import { handleNotifyLinks, runNotifications } from './notify.js';
+import { handleNotifyLinks } from './notify.js';
+import { handleV2 } from './v2/router.js';
+import { runAlerts } from './v2/api.js';
+import { ensureDb } from './v2/db.js';
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    // גרסה 2: /sms/v2 ו-/sms/api/v2
+    if (path.startsWith('/sms/v2') || path.startsWith('/sms/api/v2/')) {
+      const res = await handleV2(request, env, ctx);
+      if (res) return res;
+    }
 
     // מעקב מיילים (פתיחה / לחיצה) וקישורי אישור / ביטול התראות
     if (path.startsWith('/sms/t/')) {
@@ -94,8 +103,8 @@ export default {
     return new Response('404 Not Found (Path: ' + path + ')', { status: 404 });
   },
 
-  // כל דקה: בדיקת הודעות SMS חדשות ושליחת התראות במייל
+  // כל דקה: בדיקת הודעות SMS חדשות ושליחת התראות במייל (גרסה 2. ההתראות הישנות הועתקו אליה)
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runNotifications(env).catch((e) => console.error('Notify cron error:', e)));
+    ctx.waitUntil(ensureDb(env).then(() => runAlerts(env, { by: 'cron' })).catch((e) => console.error('v2 alerts cron error:', e)));
   },
 };

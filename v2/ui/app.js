@@ -228,7 +228,7 @@ const PHONE_ART = `<svg class="phone" viewBox="0 0 360 330" role="img" aria-labe
   <g transform="translate(18 150)"><rect width="74" height="44" rx="14" fill="#2f63ea"/><path d="M58 44l10 12-20-12z" fill="#2f63ea"/><rect x="12" y="13" width="50" height="6" rx="3" fill="#dbe6ff"/><rect x="12" y="25" width="30" height="6" rx="3" fill="#dbe6ff"/></g>
 </svg>`;
 
-let authMode = 'login';
+let authMode = 'code';
 let authEmail = '';
 function renderAuth(mode) {
   if (mode) authMode = mode;
@@ -281,7 +281,7 @@ function renderAuth(mode) {
       <div class="auth-foot"><button class="linkbtn" data-mode="login">חזרה</button></div>`,
   };
   $('#app').innerHTML = `<div class="auth">
-    <section class="auth-art"><div class="brandmark"><i>SMT</i> S.M.T הודעות</div>
+    <section class="auth-art"><div class="brandmark"><i>SMT</i> S.M.T הודעות <span style="background:#fff;color:var(--brand);border-radius:999px;padding:2px 10px;font-size:13px">גרסה חדשה</span></div>
       <div><h1>כל ההודעות שלך, מסודרות</h1><p>שיחות, שליחה, קודי גישה לשיתוף והתראות במייל, מכל מערכות ימות המשיח שלך.</p></div>${PHONE_ART}</section>
     <section class="auth-form"><form class="auth-box" novalidate>${forms[authMode]}<div class="err hidden" data-err></div></form></section></div>`;
   const form = $('.auth-box');
@@ -350,6 +350,7 @@ function renderShell() {
     <aside class="side"><div class="brandmark"><i>SMT</i> S.M.T הודעות</div>
       ${navItems().map(([v, i, t]) => `<button class="nav" data-view="${v}">${ic(i)}<span>${t}</span></button>`).join('')}
       <div class="sp"></div>
+      <a class="nav" href="/sms/${isAdmin() ? 'manage-tokens' : ''}" style="text-decoration:none;font-size:14px">${ic('undo')}<span>מעבר לגרסה הקודמת</span></a>
       <div class="who">${who}</div>
       <button class="nav" data-logout>${ic('out')}<span>יציאה</span></button>
     </aside>
@@ -362,7 +363,7 @@ function renderShell() {
   $$('[data-view]').forEach((b) => b.onclick = () => { shell.classList.remove('open'); go(b.dataset.view); });
   $('[data-menu]').onclick = () => shell.classList.add('open');
   $('[data-close]').onclick = () => shell.classList.remove('open');
-  $('[data-logout]').onclick = async () => { try { await api('POST', '/auth/logout'); } catch (e) {} S.me = null; S.inbox = null; renderAuth('login'); };
+  $('[data-logout]').onclick = async () => { try { await api('POST', '/auth/logout'); } catch (e) {} S.me = null; S.inbox = null; renderAuth('code'); };
 }
 
 function go(view, replace) {
@@ -1170,7 +1171,7 @@ async function boot() {
   }
   try { S.me = await api('GET', '/me'); }
   catch (e) { S.me = null; }
-  if (!S.me) return renderAuth('login');
+  if (!S.me) return renderAuth('code');
   S.systems = []; S.contacts = new Map(); S.inbox = null; S.active = null;
   renderShell();
   go(location.hash.slice(1) || navItems()[0][0], true);

@@ -206,6 +206,7 @@ export function ensureDb(env) {
         ready = (async () => {
             await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
             await migrateLegacy(env);
+            if (!env.V2_SECRET) ready = null;
         })().catch((e) => { ready = null; throw e; });
     }
     return ready;
@@ -216,6 +217,7 @@ export function ensureDb(env) {
 // ------------------------------------------
 // רץ פעם אחת (מסומן ב-v2_state). כל שורה מועתקת עם legacy_id, כך שהרצה חוזרת לא יוצרת כפילויות.
 async function migrateLegacy(env) {
+    if (!env.V2_SECRET) return; // בלי מפתח הצפנה לא מעתיקים טוקנים (ינסה שוב בבקשה הבאה)
     const done = await env.DB.prepare("SELECT value FROM v2_state WHERE key = 'legacy_migrated'").first();
     if (done) return;
     // נעילה: רק מופע אחד מעתיק
