@@ -203,6 +203,7 @@ function logoutProcess() {
         pollInterval = null;
     }
 
+    localStorage.removeItem("ym_code");
     localStorage.removeItem("ym_token");
     localStorage.removeItem("ym_is_temp");
     token = "";
@@ -653,6 +654,7 @@ async function fetchTokenAndLogin(code, systemId) {
         localStorage.setItem("ym_token", token);
         isTempMode = false;
         localStorage.setItem("ym_is_temp", "false");
+        localStorage.setItem("ym_code", code);
         verifyAndLoad();
     } catch (e) {
         loader.classList.add("hidden");

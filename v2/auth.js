@@ -8,7 +8,7 @@
 //   user  - משתמש רגיל (מייל + סיסמה / קוד אישי ישן / האזור האישי של SMT)
 //   admin - ניהול הרשת (סיסמת המנהל של הגרסה הישנה, או בעלים מהאזור האישי)
 //   share - כניסה עם קוד גישה: רואה רק את ההודעות שהקוד מתיר
-import { fail, now, str, isEmail, clientIp, randomHex, sha256, hashPassword, verifyPassword, safeEqual, ipAllowed, senderKey } from './core.js';
+import { fail, now, str, isEmail, clientIp, randomHex, sha256, hashPassword, verifyPassword, safeEqual, ipAllowed, senderKey, decryptSecret } from './core.js';
 import { logEvent, rateLimit, clearRate } from './log.js';
 import { sendMail, verifyCodeMail } from './mail.js';
 import { smtPass } from '../smt-pass.js';
@@ -214,6 +214,24 @@ export async function handleAuth(env, request, action, body) {
             if (u.status !== 'active') fail('ACCOUNT_BLOCKED');
             await recordLogin(env, request, u.id, 'smt', true);
             return { kind: 'user', owner: !!who.owner, session: await createSession(env, request, { kind: 'user', userId: u.id }) };
+        }
+        // מעבר מהאתר הישן: הדפדפן מחזיק את טוקן ימות המשיח של המערכת. מחברים לחשבון שהמערכת שייכת לו
+        case 'legacy': {
+            const token = str(body.token, 300);
+            if (token.length < 8) fail('VALIDATION', 'חסר טוקן');
+            await rateLimit(env, `legacy:${ip}`, 20, 900000);
+            const { results } = await env.DB.prepare("SELECT s.user_id, s.token_enc FROM v2_systems s JOIN v2_users u ON u.id = s.user_id WHERE u.status = 'active'").all();
+            const owners = new Set();
+            for (const r of results) {
+                let t = '';
+                try { t = await decryptSecret(env, r.token_enc); } catch (e) { continue; }
+                if (safeEqual(t, token)) owners.add(r.user_id);
+            }
+            // מערכת שמחוברת לכמה חשבונות: לא מנחשים לאיזה, נכנסים עם הקוד
+            if (owners.size !== 1) fail('INVALID_CREDENTIALS', 'לא ניתן להעביר את החיבור אוטומטית. היכנסו עם הקוד');
+            const userId = [...owners][0];
+            await recordLogin(env, request, userId, 'legacy_site', true);
+            return { kind: 'user', session: await createSession(env, request, { kind: 'user', userId }) };
         }
         // ניהול הרשת עם סיסמת המנהל (אותה סיסמה של הגרסה הישנה)
         case 'admin': {

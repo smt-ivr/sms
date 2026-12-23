@@ -1051,7 +1051,7 @@ VIEWS.activity = (el) => load(el, () => Promise.all([api('GET', '/health'), api(
     <div class="card"><div class="card-h"><h2>כניסות לחשבון</h2></div>${logins.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>מתי</th><th>איך</th><th>IP</th><th>תוצאה</th></tr></thead><tbody>${logins.map((l) => `<tr><td data-l="מתי">${esc(fmtFull(l.at))}</td><td data-l="איך">${esc(METHOD[l.method] || l.method)}</td><td data-l="IP" class="ltr mono" style="text-align:right">${esc(l.ip || '')}</td><td data-l="תוצאה">${l.ok ? '<span class="chip ok">הצליחה</span>' : '<span class="chip bad">נכשלה</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">אין כניסות רשומות</div>'}</div></div>`;
   eventsBlock(el, '/events');
 });
-const METHOD = { password: 'מייל וסיסמה', legacy_code: 'קוד אישי', smt: 'האזור האישי', signup: 'פתיחת חשבון', reset: 'איפוס סיסמה' };
+const METHOD = { legacy_site: 'מעבר מהאתר הישן', password: 'מייל וסיסמה', legacy_code: 'קוד אישי', smt: 'האזור האישי', signup: 'פתיחת חשבון', reset: 'איפוס סיסמה' };
 
 // ==========================================
 //  החשבון שלי
@@ -1163,6 +1163,11 @@ async function boot() {
     history.replaceState(null, '', location.pathname + location.hash);
     try { await api('POST', '/auth/code', { code }); }
     catch (e) { S.me = null; renderAuth('code'); setTimeout(() => { const f = $('[name=code]'); if (f) f.value = code; const er = $('[data-err]'); if (er) { er.textContent = errMsg(e); er.classList.remove('hidden'); } }, 0); return; }
+  }
+  if (location.hash.startsWith('#legacy=')) {
+    const token = decodeURIComponent(location.hash.slice(8));
+    history.replaceState(null, '', location.pathname);
+    try { await api('POST', '/auth/legacy', { token }); } catch (e) { toast('לא הצלחנו להעביר את החיבור מהאתר הישן. אפשר להיכנס עם הקוד', 'bad'); }
   }
   if (location.hash === '#smt' || location.hash === '#smt-admin') {
     const admin = location.hash === '#smt-admin';
