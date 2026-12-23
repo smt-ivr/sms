@@ -92,6 +92,7 @@ const initials = (name, phone) => {
 class ApiErr extends Error {
   constructor(e, status) { super(e.message || 'שגיאה'); this.code = e.code; this.field = e.field; this.status = status; this.extra = e; }
 }
+window.SMT_ERR = ApiErr;
 async function api(method, path, body) {
   if (window.SMT_DEMO) return window.SMT_DEMO(method, path, body);
   let res, data;
@@ -328,7 +329,7 @@ async function smtLogin(admin) {
 //  מבנה האפליקציה
 // ==========================================
 function navItems() {
-  if (isAdmin()) return [['users', 'users', 'משתמשים'], ['events', 'log', 'יומן מערכת'], ['settings', 'gear', 'הגדרות ומצב']];
+  if (isAdmin()) return [['admin-users', 'users', 'משתמשים'], ['admin-events', 'log', 'יומן מערכת'], ['admin-settings', 'gear', 'הגדרות ומצב']];
   if (isShare()) return [['inbox', 'chat', 'הודעות']];
   const u = S.me.user;
   return [
@@ -338,7 +339,7 @@ function navItems() {
     ['alerts', 'bell', 'התראות במייל'], ['activity', 'log', 'יומן ופעילות'], ['account', 'user', 'החשבון שלי'],
   ];
 }
-const TITLES = { inbox: 'הודעות', systems: 'מערכות', shares: 'קודי גישה', contacts: 'אנשי קשר', blocked: 'רשימה שחורה', alerts: 'התראות במייל', activity: 'יומן ופעילות', account: 'החשבון שלי', users: 'משתמשים', events: 'יומן מערכת', settings: 'הגדרות ומצב' };
+const TITLES = { inbox: 'הודעות', systems: 'מערכות', shares: 'קודי גישה', contacts: 'אנשי קשר', blocked: 'רשימה שחורה', alerts: 'התראות במייל', activity: 'יומן ופעילות', account: 'החשבון שלי', 'admin-users': 'משתמשים', 'admin-events': 'יומן מערכת', 'admin-settings': 'הגדרות ומצב' };
 
 function renderShell() {
   const who = isAdmin() ? '<b>ניהול הרשת</b>מנהל מערכת'
@@ -467,8 +468,6 @@ function buildConvs(messages) {
   return [...map.values()].sort((a, b) => b.lastAt - a.lastAt);
 }
 
-VIEWS_INIT();
-function VIEWS_INIT() {}
 const VIEWS = {};
 
 VIEWS.inbox = async (el) => {
@@ -543,7 +542,7 @@ function renderConvList() {
     return `<button class="conv ${c.key === S.active ? 'on' : ''}" data-k="${esc(c.key)}">
       <span class="av ${name ? 'named' : ''}">${initials(name, c.phone)}</span>
       <span class="t"><span class="l1"><span class="ph ltr">${esc(c.phone)}</span>${name ? `<span class="nm">${esc(name)}</span>` : ''}<span class="tm">${esc(fmtWhen(c.lastAt))}</span></span>
-      <span class="pv">${last ? (last.dir === 'out' ? 'את/ה: ' : '') + esc(last.text.slice(0, 90)) : 'אין הודעות עדיין'}</span></span></button>`;
+      <span class="pv">${last ? (last.dir === 'out' ? 'אני: ' : '') + esc(last.text.slice(0, 90)) : 'אין הודעות עדיין'}</span></span></button>`;
   }).join('') + (all.length > shown.length ? `<button class="more" data-more>עוד ${all.length - shown.length} שיחות</button>` : '')
     : `<div class="empty">${ic('chat')}<b>${q ? 'לא נמצאו שיחות' : 'אין הודעות'}</b>${q ? 'נסו חיפוש אחר' : ''}</div>`);
   $$('.conv', list).forEach((b) => b.onclick = () => openConv(b.dataset.k));
@@ -596,7 +595,7 @@ function renderChat(keepScroll) {
   chat.innerHTML = `<div class="chat-h">
       <button class="ic" data-back aria-label="חזרה לרשימה" style="${matchMedia('(max-width:900px)').matches ? '' : 'display:none'}">${ic('back')}</button>
       <span class="av ${name ? 'named' : ''}">${initials(name, c.phone)}</span>
-      <div class="t"><b><span class="ltr">${esc(c.phone)}</span>${name ? ` · ${esc(name)}` : ''}</b><span>${c.msgs.length} הודעות${replyable ? '' : ' · צפייה בלבד'}</span></div>
+      <div class="t"><b class="ltr" style="text-align:right">${esc(c.phone)}</b><span>${name ? `<b style="display:inline;color:var(--brand-text)">${esc(name)}</b> · ` : ''}${c.msgs.length} הודעות${replyable ? '' : ' · צפייה בלבד'}</span></div>
       ${isUser() ? `<button class="ic" data-contact title="${name ? 'עריכת איש קשר' : 'הוספה לאנשי קשר'}" aria-label="איש קשר">${ic('contact')}</button>
       <button class="ic" data-block title="חסימת השולח" aria-label="חסימה">${ic('block')}</button>
       <button class="ic" data-delconv title="מחיקת השיחה" aria-label="מחיקת השיחה">${ic('trash')}</button>` : ''}
@@ -610,6 +609,7 @@ function renderChat(keepScroll) {
   const older = $('[data-older]', chat);
   if (older) older.onclick = () => { S.msgLimit += 300; renderChat(); $('.msgs').scrollTop = 0; };
   $$('[data-hide]', chat).forEach((b) => b.onclick = () => hideMessage(c, b.dataset.hide));
+  if (isUser()) $$('.bub', chat).forEach((x) => x.onclick = (e) => { if (e.target.closest('a,button')) return; const on = !x.classList.contains('sel'); $$('.bub.sel', chat).forEach((y) => y.classList.remove('sel')); x.classList.toggle('sel', on); });
   const cb = $('[data-contact]', chat); if (cb) cb.onclick = () => contactModal({ phone: c.phone, name, notes: (S.contacts.get(c.key) || {}).notes || '' });
   const bb = $('[data-block]', chat); if (bb) bb.onclick = () => blockSender(c);
   const db = $('[data-delconv]', chat); if (db) db.onclick = () => hideConversation(c);
@@ -1090,7 +1090,7 @@ function emailModal() {
 // ==========================================
 //  ניהול הרשת (מנהל)
 // ==========================================
-VIEWS.users = (el) => load(el, () => api('GET', '/admin/users'), (list) => {
+VIEWS['admin-users'] = (el) => load(el, () => api('GET', '/admin/users'), (list) => {
   $('#top-acts').innerHTML = `<button class="btn primary sm" data-add>${ic('plus')} משתמש</button>`;
   $('[data-add]').onclick = () => userModal();
   const proxy = list.filter((u) => u.mode === 'proxy').length;
@@ -1127,20 +1127,20 @@ function userModal(u) {
       ${u ? `<div class="row" style="border-top:1px solid var(--line);padding-top:14px;margin-top:6px"><span class="muted grow">נפתח ${esc(fmtFull(u.createdAt))}</span><button type="button" class="btn sm danger" data-del>${ic('trash')} מחיקת המשתמש</button></div>` : ''}`,
     onOpen: (m) => {
       const d = $('[data-del]', m);
-      if (d) d.onclick = async () => { m.close(); if (!(await confirmBox('מחיקת משתמש', `למחוק את <b>${esc(u.name)}</b> עם כל המערכות, הקודים וההתראות שלו? אי אפשר לבטל.`, 'מחיקה'))) return; try { await api('DELETE', `/admin/users/${u.id}`); toast('המשתמש נמחק', 'ok'); go('users', true); } catch (e) { toast(errMsg(e), 'bad'); } };
+      if (d) d.onclick = async () => { m.close(); if (!(await confirmBox('מחיקת משתמש', `למחוק את <b>${esc(u.name)}</b> עם כל המערכות, הקודים וההתראות שלו? אי אפשר לבטל.`, 'מחיקה'))) return; try { await api('DELETE', `/admin/users/${u.id}`); toast('המשתמש נמחק', 'ok'); go('admin-users', true); } catch (e) { toast(errMsg(e), 'bad'); } };
     },
     onOk: async (m) => {
       const body = { name: val(m, 'name'), email: val(m, 'email'), mode: $('[name=mode]:checked', m).value, maxSystems: Number(val(m, 'maxSystems')), legacyCode: val(m, 'legacyCode'), canShare: val(m, 'canShare'), status: val(m, 'blocked') ? 'blocked' : 'active', notes: val(m, 'notes') };
       if (u) await api('PATCH', `/admin/users/${u.id}`, body); else await api('POST', '/admin/users', { ...body, password: val(m, 'password') });
-      toast('נשמר', 'ok'); go('users', true);
+      toast('נשמר', 'ok'); go('admin-users', true);
     },
   });
 }
-VIEWS.events = (el) => { el.innerHTML = '<div class="wrap"><div class="card" data-events></div></div>'; eventsBlock(el, '/admin/events'); };
-VIEWS.settings = (el) => load(el, () => api('GET', '/admin/health'), (h) => {
+VIEWS['admin-events'] = (el) => { el.innerHTML = '<div class="wrap"><div class="card" data-events></div></div>'; eventsBlock(el, '/admin/events'); };
+VIEWS['admin-settings'] = (el) => load(el, () => api('GET', '/admin/health'), (h) => {
   $('#top-acts').innerHTML = `<button class="btn sm" data-test>${ic('mail')} מייל בדיקה</button><button class="btn sm" data-run>${ic('refresh')} בדיקת הודעות עכשיו</button>`;
   $('[data-test]').onclick = () => testMailModal('/admin/mail/test');
-  $('[data-run]').onclick = (e) => busy(e.currentTarget, async () => { try { const r = await api('POST', '/admin/alerts/run'); toast(r.skipped ? 'בדיקה כבר רצה ממש עכשיו' : `נבדקו ${r.checked}, נשלחו ${r.sent}`, 'ok'); go('settings', true); } catch (err) { toast(errMsg(err), 'bad'); } });
+  $('[data-run]').onclick = (e) => busy(e.currentTarget, async () => { try { const r = await api('POST', '/admin/alerts/run'); toast(r.skipped ? 'בדיקה כבר רצה ממש עכשיו' : `נבדקו ${r.checked}, נשלחו ${r.sent}`, 'ok'); go('admin-settings', true); } catch (err) { toast(errMsg(err), 'bad'); } });
   el.innerHTML = `<div class="wrap">${healthCards(h)}<div class="grid" style="align-items:start">
     <div class="card"><div class="card-h"><h2>ברירות מחדל לחשבון חדש</h2></div><div class="card-b">
       <div class="fg"><label class="lb" for="st-m">מכסת מערכות</label><div class="row"><input class="field grow" id="st-m" name="defaultMaxSystems" type="number" min="0" value="${h.settings.defaultMaxSystems}"><button class="btn" data-save>שמירה</button></div></div>

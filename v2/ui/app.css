@@ -25,7 +25,7 @@
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body,#app{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--brand-text)}
@@ -235,7 +235,9 @@ details.ev pre{background:var(--panel2);border:1px solid var(--line);border-radi
   .inbox.chatting .convs{display:none}
   .inbox:not(.chatting) .chat{display:none}
   .bub{max-width:88%}
-  .bub .x{opacity:1;position:static;width:28px;height:28px;margin-inline-start:auto}
+  .bub .x{display:none}
+  .bub.sel .x{display:inline-grid;opacity:1;position:static;width:32px;height:32px;margin-top:4px}
+  .bub.sel{outline:2px solid color-mix(in srgb,var(--brand) 45%,transparent)}
   .page{padding:16px}
 }
 @media (max-width:760px){
