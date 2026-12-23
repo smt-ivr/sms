@@ -8,7 +8,7 @@ import {
 import { logEvent, getState, setState, claimSlot, rateLimit } from './log.js';
 import { ym, normIncoming, normOutgoing, msgKey } from './ym.js';
 import { sendMail, testMail } from './mail.js';
-import { publicUser } from './auth.js';
+import { publicUser, features, FEATURES } from './auth.js';
 import { getMailKey, tempCodeMail, notifyConfirmMail, smsNotifyMail, resultPage } from '../mail.js';
 
 const SITE = 'https://smti.uk';
@@ -22,6 +22,8 @@ const all = async (env, sql, ...b) => (await q(env, sql, ...b).all()).results;
 const first = (env, sql, ...b) => q(env, sql, ...b).first();
 const run = (env, sql, ...b) => q(env, sql, ...b).run();
 const bool = (v) => (v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0);
+const FEATURE_NAMES = { send: 'שליחת הודעות', delete: 'מחיקת הודעות', systems: 'ניהול מערכות', contacts: 'אנשי קשר', blocked: 'רשימה שחורה', alerts: 'התראות במייל', activity: 'יומן ופעילות', shares: 'קודי גישה' };
+function need(ctx, f) { if (!features(ctx.user)[f]) fail('FORBIDDEN', `אין לך הרשאה ל${FEATURE_NAMES[f]}`); }
 const showSender = (v) => (isPhoneLike(v) ? normalizePhone(v) : String(v ?? '').trim());
 
 function validPhoneForSend(p) {
@@ -110,6 +112,7 @@ async function systemsApi(env, request, ctx, method, parts, body) {
             return rows.map(sysOut);
         }
         if (method === 'POST') {
+            need(ctx, 'systems');
             const name = str(body.name, 60), token = str(body.token, 300);
             if (!name) fail('VALIDATION', 'יש להזין שם למערכת', { field: 'name' });
             if (!token) fail('VALIDATION', 'יש להזין טוקן', { field: 'token' });
@@ -128,6 +131,7 @@ async function systemsApi(env, request, ctx, method, parts, body) {
     const sub = parts[1] || '';
     const sid = s.id;
 
+    if (!sub) need(ctx, 'systems');
     if (!sub) {
         if (method === 'PATCH') {
             const name = str(body.name, 60);
@@ -157,6 +161,7 @@ async function systemsApi(env, request, ctx, method, parts, body) {
         }
         fail('METHOD_NOT_ALLOWED');
     }
+    if (sub === 'test') need(ctx, 'systems');
     if (sub === 'test') return checkToken(env, s, await decryptSecret(env, s.token_enc));
     if (sub === 'token') {
         if (u.mode !== 'direct') fail('DIRECT_MODE_ONLY');
@@ -167,14 +172,16 @@ async function systemsApi(env, request, ctx, method, parts, body) {
         const token = await decryptSecret(env, s.token_enc);
         const data = await fetchAll(env, token, { userId: u.id, sysName: s.name });
         const f = await loadFilters(env, sid);
-        return { ...applyFilters(data.messages, f), problems: data.problems, canSend: true };
+        return { ...applyFilters(data.messages, f), problems: data.problems, canSend: features(u).send };
     }
     if (sub === 'send') {
         if (method !== 'POST') fail('METHOD_NOT_ALLOWED');
+        need(ctx, 'send');
         const token = await decryptSecret(env, s.token_enc);
         return sendSms(env, token, body, { userId: u.id });
     }
     if (sub === 'senders') {
+        if (!features(u).shares && !features(u).blocked) fail('FORBIDDEN');
         const token = await decryptSecret(env, s.token_enc);
         const res = await ym('GetIncomingSms', token, { limit: FETCH_LIMIT });
         const map = new Map();
@@ -188,6 +195,7 @@ async function systemsApi(env, request, ctx, method, parts, body) {
         return [...map.values()].sort((a, b) => b.count - a.count).slice(0, 500);
     }
     if (sub === 'hidden') {
+        need(ctx, 'delete');
         if (method === 'GET') {
             const rows = await all(env, 'SELECT * FROM v2_hidden WHERE system_id = ? ORDER BY hidden_at DESC LIMIT 500', sid);
             return rows.map((h) => ({ kind: h.kind, key: h.key, upto: h.upto, preview: h.preview, hiddenAt: h.hidden_at }));
@@ -205,6 +213,7 @@ async function systemsApi(env, request, ctx, method, parts, body) {
         fail('METHOD_NOT_ALLOWED');
     }
     if (sub === 'blocked') {
+        need(ctx, 'blocked');
         if (method === 'GET') {
             const rows = await all(env, 'SELECT * FROM v2_blocked WHERE system_id = ? ORDER BY created_at DESC', sid);
             return rows.map((b) => ({ key: b.key, sender: b.sender, note: b.note, createdAt: b.created_at }));
@@ -626,7 +635,7 @@ async function mailTest(env, body, userId, who) {
 const adminUserOut = (u) => ({
     id: u.id, name: u.name, email: u.email, mode: u.mode, status: u.status, role: u.role, maxSystems: u.max_systems, canShare: !!u.can_share,
     legacyCode: u.legacy_code || '', legacy: !!u.legacy_id, notes: u.notes, createdAt: u.created_at, lastLoginAt: u.last_login_at, lastIp: u.last_ip,
-    systems: u.systems || 0, shares: u.shares || 0, hasPassword: !!u.password_hash,
+    systems: u.systems || 0, shares: u.shares || 0, hasPassword: !!u.password_hash, features: features(u),
 });
 async function userFields(env, body, id = 0) {
     const name = str(body.name, 80);
@@ -644,6 +653,7 @@ async function userFields(env, body, id = 0) {
     return {
         name, email, code, max, mode: body.mode === 'direct' ? 'direct' : 'proxy', status: body.status === 'blocked' ? 'blocked' : 'active',
         canShare: bool(body.canShare), notes: str(body.notes, 300),
+        denied: FEATURES.filter((k) => body.features && body.features[k] === false).join(','),
     };
 }
 async function adminApi(env, request, method, parts, body, url) {
@@ -656,8 +666,8 @@ async function adminApi(env, request, method, parts, body, url) {
                 const f = await userFields(env, body);
                 const pw = String(body.password || '');
                 if (pw && pw.length < 8) fail('VALIDATION', 'הסיסמה חייבת להכיל לפחות 8 תווים', { field: 'password' });
-                await run(env, `INSERT INTO v2_users (email, name, password_hash, status, mode, max_systems, can_share, legacy_code, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                    f.email, f.name, pw ? await hashPassword(pw) : null, f.status, f.mode, f.max, f.canShare, f.code, f.notes, now());
+                await run(env, `INSERT INTO v2_users (email, name, password_hash, status, mode, max_systems, can_share, legacy_code, notes, denied, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    f.email, f.name, pw ? await hashPassword(pw) : null, f.status, f.mode, f.max, f.canShare, f.code, f.notes, f.denied, now());
                 await logEvent(env, { kind: 'auth', message: `מנהל יצר משתמש: ${f.name}` });
                 return { ok: true };
             }
@@ -667,8 +677,8 @@ async function adminApi(env, request, method, parts, body, url) {
         if (!u) fail('NOT_FOUND', 'המשתמש לא נמצא');
         if (method === 'PATCH') {
             const f = await userFields(env, body, u.id);
-            await run(env, 'UPDATE v2_users SET name = ?, email = ?, status = ?, mode = ?, max_systems = ?, can_share = ?, legacy_code = ?, notes = ? WHERE id = ?',
-                f.name, f.email, f.status, f.mode, f.max, f.canShare, f.code, f.notes, u.id);
+            await run(env, 'UPDATE v2_users SET name = ?, email = ?, status = ?, mode = ?, max_systems = ?, can_share = ?, legacy_code = ?, notes = ?, denied = ? WHERE id = ?',
+                f.name, f.email, f.status, f.mode, f.max, f.canShare, f.code, f.notes, f.denied, u.id);
             if (f.status === 'blocked' && u.status !== 'blocked') await run(env, 'DELETE FROM v2_sessions WHERE user_id = ?', u.id);
             if (u.mode !== f.mode) await logEvent(env, { kind: 'auth', userId: u.id, message: `מצב העבודה שונה ל-${f.mode === 'direct' ? 'ישיר מול ימות המשיח' : 'דרך השרת'}` });
             return { ok: true };
@@ -729,16 +739,18 @@ export async function routeApi(env, request, ctx, method, parts, body, url, hand
     switch (head) {
         case 'systems': return systemsApi(env, request, ctx, method, rest, body);
         case 'shares': return sharesApi(env, request, ctx, method, rest, body, url);
-        case 'contacts': return contactsApi(env, ctx, method, rest, body);
+        case 'contacts': need(ctx, 'contacts'); return contactsApi(env, ctx, method, rest, body);
         case 'alerts':
+            need(ctx, 'alerts');
             if (rest[0] === 'run' && method === 'POST') return runAlerts(env, { force: true, by: 'user' });
             return alertsApi(env, ctx, method, rest, body);
-        case 'health': return health(env, ctx.user.id);
-        case 'events': return events(env, ctx.user.id, url);
-        case 'mail': if (rest[0] === 'test' && method === 'POST') return mailTest(env, body, ctx.user.id, ctx.user.name); break;
+        case 'health': if (!features(ctx.user).activity && !features(ctx.user).alerts) need(ctx, 'activity'); return health(env, ctx.user.id);
+        case 'events': need(ctx, 'activity'); return events(env, ctx.user.id, url);
+        case 'mail': need(ctx, 'activity'); if (rest[0] === 'test' && method === 'POST') return mailTest(env, body, ctx.user.id, ctx.user.name); break;
         case 'account': {
             const action = rest.join('/');
             if (action === 'logins') {
+                need(ctx, 'activity');
                 const r = await handleAccount(env, request, ctx, 'logins', body);
                 return r.logins.map((l) => ({ at: l.at, method: l.method, ip: l.ip, ok: !!l.ok }));
             }

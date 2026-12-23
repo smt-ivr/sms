@@ -52,7 +52,8 @@ a{color:var(--brand-text)}
 .btn .spin{width:16px;height:16px;border-width:2px}
 .ic{width:40px;height:40px;display:inline-grid;place-items:center;border-radius:10px;border:0;background:transparent;cursor:pointer;color:var(--muted);flex:none}
 .ic:hover{background:var(--panel2);color:var(--ink)}
-.ic svg,.btn svg,.nav svg{width:20px;height:20px;flex:none}
+.ic svg,.btn svg,.nav svg,.av svg{width:20px;height:20px;flex:none}
+.stat .k svg,.chip svg{width:16px;height:16px;flex:none}
 .field{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:16px}
 .field:focus{border-color:var(--brand)}
 textarea.field{resize:vertical;min-height:88px}

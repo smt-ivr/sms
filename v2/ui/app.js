@@ -132,6 +132,8 @@ const S = {
 const isUser = () => S.me && S.me.kind === 'user';
 const isAdmin = () => S.me && S.me.kind === 'admin';
 const isShare = () => S.me && S.me.kind === 'share';
+// הרשאות שהמנהל קבע למשתמש (ברירת מחדל: מותר)
+const can = (f) => isUser() && !!S.me.user.features && S.me.user.features[f] !== false;
 const store = { get(k) { try { return localStorage.getItem('smt2:' + k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('smt2:' + k, v); } catch (e) {} } };
 
 // ==========================================
@@ -331,13 +333,11 @@ async function smtLogin(admin) {
 function navItems() {
   if (isAdmin()) return [['admin-users', 'users', 'משתמשים'], ['admin-events', 'log', 'יומן מערכת'], ['admin-settings', 'gear', 'הגדרות ומצב']];
   if (isShare()) return [['inbox', 'chat', 'הודעות']];
-  const u = S.me.user;
-  return [
-    ['inbox', 'chat', 'הודעות'], ['systems', 'sys', 'מערכות'],
-    ...(u.canShare ? [['shares', 'key', 'קודי גישה']] : []),
+    return [
+    ['inbox', 'chat', 'הודעות'], ['systems', 'sys', 'מערכות'], ['shares', 'key', 'קודי גישה'],
     ['contacts', 'contact', 'אנשי קשר'], ['blocked', 'block', 'רשימה שחורה'],
     ['alerts', 'bell', 'התראות במייל'], ['activity', 'log', 'יומן ופעילות'], ['account', 'user', 'החשבון שלי'],
-  ];
+  ].filter(([v]) => ['inbox', 'account'].includes(v) || can(v));
 }
 const TITLES = { inbox: 'הודעות', systems: 'מערכות', shares: 'קודי גישה', contacts: 'אנשי קשר', blocked: 'רשימה שחורה', alerts: 'התראות במייל', activity: 'יומן ופעילות', account: 'החשבון שלי', 'admin-users': 'משתמשים', 'admin-events': 'יומן מערכת', 'admin-settings': 'הגדרות ומצב' };
 
@@ -474,11 +474,11 @@ const VIEWS = {};
 VIEWS.inbox = async (el) => {
   el.innerHTML = `<div class="inbox"><section class="convs"><div class="convs-h"></div><div class="convs-l"></div><div class="convs-f"></div></section><section class="chat"></section></div>`;
   if (isUser()) {
-    try { await Promise.all([S.systems.length ? null : loadSystems(), S.contacts.size ? null : loadContacts().catch(() => {})]); }
+    try { await Promise.all([S.systems.length ? null : loadSystems(), S.contacts.size || !can('contacts') ? null : loadContacts().catch(() => {})]); }
     catch (e) { el.innerHTML = `<div class="page"><div class="wrap card"><div class="empty">${ic('warn')}<b>הטעינה נכשלה</b>${esc(errMsg(e))}</div></div></div>`; return; }
     if (!S.systems.length) {
-      el.innerHTML = `<div class="page"><div class="wrap"><div class="card"><div class="empty">${ic('sys')}<b>עדיין אין מערכות</b>כדי לראות הודעות, מחברים מערכת של ימות המשיח.<div style="margin-top:16px"><button class="btn primary" data-add>${ic('plus')} חיבור מערכת</button></div></div></div></div></div>`;
-      $('[data-add]', el).onclick = () => systemModal();
+      el.innerHTML = `<div class="page"><div class="wrap"><div class="card"><div class="empty">${ic('sys')}<b>עדיין אין מערכות</b>${can('systems') ? `כדי לראות הודעות, מחברים מערכת של ימות המשיח.<div style="margin-top:16px"><button class="btn primary" data-add>${ic('plus')} חיבור מערכת</button></div>` : 'עדיין לא חוברה מערכת לחשבון.'}</div></div></div></div>`;
+      const ab = $('[data-add]', el); if (ab) ab.onclick = () => systemModal();
       return;
     }
     const saved = Number(store.get('sys'));
@@ -499,7 +499,7 @@ function renderConvHead() {
   const sysSel = isUser() && S.systems.length > 1
     ? `<div class="syspick"><select class="field" id="sys-pick" aria-label="מערכת">${S.systems.map((s) => `<option value="${s.id}" ${s.id === S.sysId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>` : '';
   const shareInfo = isShare() ? `<div class="banner info" style="margin:0">${ic('key')}<div>${esc(S.me.share.system)} · ${S.me.share.permanent ? 'ללא הגבלת זמן' : 'בתוקף עד ' + esc(fmtFull(S.me.share.expiresAt))}${S.me.share.restricted ? ' · מוגבל לשולחים מסוימים' : ''}</div></div>` : '';
-  const canNew = isUser() || (isShare() && S.me.share.permissions.send);
+  const canNew = can('send') || (isShare() && S.me.share.permissions.send);
   h.innerHTML = `${shareInfo}${sysSel}<div class="row"><div class="search grow">${ic('search')}<input class="field" id="conv-q" placeholder="חיפוש מספר, שם או טקסט" value="${esc(S.q)}" aria-label="חיפוש"></div>${canNew ? `<button class="ic" data-new aria-label="הודעה חדשה" title="הודעה חדשה" style="border:1px solid var(--line)">${ic('edit')}</button>` : ''}</div>`;
   const pick = $('#sys-pick');
   if (pick) pick.onchange = () => { S.sysId = Number(pick.value); store.set('sys', S.sysId); S.active = null; S.inbox = null; renderConvList(); renderChat(); refreshInbox(false); };
@@ -550,7 +550,8 @@ function renderConvList() {
   const more = $('[data-more]', list);
   if (more) more.onclick = () => { S.convLimit += 100; renderConvList(); };
   const c = S.inbox.counts || {};
-  foot.innerHTML = isUser() ? `<button class="btn sm ghost" data-hidden>${ic('hide')} מוסתרות${c.hidden ? ` (${c.hidden})` : ''}</button><button class="btn sm ghost" data-blocked>${ic('block')} חסומים${c.blocked ? ` (${c.blocked})` : ''}</button>` : '';
+  foot.innerHTML = (can('delete') ? `<button class="btn sm ghost" data-hidden>${ic('hide')} מוסתרות${c.hidden ? ` (${c.hidden})` : ''}</button>` : '') + (can('blocked') ? `<button class="btn sm ghost" data-blocked>${ic('block')} חסומים${c.blocked ? ` (${c.blocked})` : ''}</button>` : '');
+  foot.classList.toggle('hidden', !foot.innerHTML);
   const hb = $('[data-hidden]', foot), bb = $('[data-blocked]', foot);
   if (hb) hb.onclick = hiddenModal;
   if (bb) bb.onclick = () => go('blocked');
@@ -591,15 +592,15 @@ function renderChat(keepScroll) {
     const sep = day && day !== lastDay ? `<div class="day">${esc(fmtDay(t))}</div>` : '';
     lastDay = day;
     const st = m.dir === 'out' && m.status ? `<span>${esc(statusText(m.status))}</span>` : '';
-    return `${sep}<div class="bub ${m.dir}" data-id="${esc(m.id)}">${linkify(m.text)}<div class="ft">${st}<span class="ltr">${t ? pad(new Date(t).getHours()) + ':' + pad(new Date(t).getMinutes()) : esc(m.time)}</span></div>${isUser() ? `<button class="ic x" data-hide="${esc(m.id)}" aria-label="מחיקת ההודעה" title="מחיקה (הסתרה)">${ic('trash')}</button>` : ''}</div>`;
+    return `${sep}<div class="bub ${m.dir}" data-id="${esc(m.id)}">${linkify(m.text)}<div class="ft">${st}<span class="ltr">${t ? pad(new Date(t).getHours()) + ':' + pad(new Date(t).getMinutes()) : esc(m.time)}</span></div>${can('delete') ? `<button class="ic x" data-hide="${esc(m.id)}" aria-label="מחיקת ההודעה" title="מחיקה (הסתרה)">${ic('trash')}</button>` : ''}</div>`;
   }).join('');
   chat.innerHTML = `<div class="chat-h">
       <button class="ic" data-back aria-label="חזרה לרשימה" style="${matchMedia('(max-width:900px)').matches ? '' : 'display:none'}">${ic('back')}</button>
       <span class="av ${name ? 'named' : ''}">${initials(name, c.phone)}</span>
       <div class="t"><b class="ltr" style="text-align:right">${esc(c.phone)}</b><span>${name ? `<b style="display:inline;color:var(--brand-text)">${esc(name)}</b> · ` : ''}${c.msgs.length} הודעות${replyable ? '' : ' · צפייה בלבד'}</span></div>
-      ${isUser() ? `<button class="ic" data-contact title="${name ? 'עריכת איש קשר' : 'הוספה לאנשי קשר'}" aria-label="איש קשר">${ic('contact')}</button>
-      <button class="ic" data-block title="חסימת השולח" aria-label="חסימה">${ic('block')}</button>
-      <button class="ic" data-delconv title="מחיקת השיחה" aria-label="מחיקת השיחה">${ic('trash')}</button>` : ''}
+      ${can('contacts') ? `<button class="ic" data-contact title="${name ? 'עריכת איש קשר' : 'הוספה לאנשי קשר'}" aria-label="איש קשר">${ic('contact')}</button>` : ''}
+      ${can('blocked') ? `<button class="ic" data-block title="חסימת השולח" aria-label="חסימה">${ic('block')}</button>` : ''}
+      ${can('delete') ? `<button class="ic" data-delconv title="מחיקת השיחה" aria-label="מחיקת השיחה">${ic('trash')}</button>` : ''}
     </div>
     <div class="msgs">${c.msgs.length > shown.length ? `<button class="btn sm" data-older style="align-self:center">הודעות קודמות (${c.msgs.length - shown.length})</button>` : ''}${body || `<div class="chat-empty">${replyable ? 'שלחו הודעה כדי להתחיל' : 'אין הודעות עם מספר זה'}</div>`}</div>
     ${replyable ? `<div class="compose"><textarea class="field" id="msg-in" rows="1" maxlength="1000" placeholder="כתבו הודעה…" aria-label="הודעה"></textarea><span class="count" id="msg-count"></span><button class="btn primary" data-send aria-label="שליחה">${ic('send')}</button></div>`
@@ -610,7 +611,7 @@ function renderChat(keepScroll) {
   const older = $('[data-older]', chat);
   if (older) older.onclick = () => { S.msgLimit += 300; renderChat(); $('.msgs').scrollTop = 0; };
   $$('[data-hide]', chat).forEach((b) => b.onclick = () => hideMessage(c, b.dataset.hide));
-  if (isUser()) $$('.bub', chat).forEach((x) => x.onclick = (e) => { if (e.target.closest('a,button')) return; const on = !x.classList.contains('sel'); $$('.bub.sel', chat).forEach((y) => y.classList.remove('sel')); x.classList.toggle('sel', on); });
+  if (can('delete')) $$('.bub', chat).forEach((x) => x.onclick = (e) => { if (e.target.closest('a,button')) return; const on = !x.classList.contains('sel'); $$('.bub.sel', chat).forEach((y) => y.classList.remove('sel')); x.classList.toggle('sel', on); });
   const cb = $('[data-contact]', chat); if (cb) cb.onclick = () => contactModal({ phone: c.phone, name, notes: (S.contacts.get(c.key) || {}).notes || '' });
   const bb = $('[data-block]', chat); if (bb) bb.onclick = () => blockSender(c);
   const db = $('[data-delconv]', chat); if (db) db.onclick = () => hideConversation(c);
@@ -732,7 +733,7 @@ VIEWS.systems = (el) => load(el, loadSystems, (list) => {
     <p class="muted">${list.length} מתוך ${u.maxSystems} מערכות</p>
     ${list.length ? `<div class="grid">${list.map((s) => `<div class="card">
       <div class="card-h"><h2>${esc(s.name)}</h2>${sysStatus(s)}</div>
-      <div class="card-b"><dl class="kv"><dt>טוקן</dt><dd class="mono ltr">${esc(s.tokenHint)}</dd><dt>קודי גישה</dt><dd>${s.shares || 0}</dd><dt>נבדק</dt><dd>${esc(s.lastCheckAt ? fmtFull(s.lastCheckAt) : 'עדיין לא')}</dd></dl>
+      <div class="card-b"><dl class="kv"><dt>טוקן</dt><dd class="mono ltr">${esc(s.tokenHint)}</dd>${can('shares') ? `<dt>קודי גישה</dt><dd>${s.shares || 0}</dd>` : ''}<dt>נבדק</dt><dd>${esc(s.lastCheckAt ? fmtFull(s.lastCheckAt) : 'עדיין לא')}</dd></dl>
       ${s.statusMsg ? `<div class="err">${esc(s.statusMsg)}</div>` : ''}</div>
       <div class="card-b row" style="border-top:1px solid var(--line);padding-block:12px">
         <button class="btn sm" data-test="${s.id}">${ic('check')} בדיקת חיבור</button>
@@ -1051,6 +1052,16 @@ VIEWS.activity = (el) => load(el, () => Promise.all([api('GET', '/health'), api(
     <div class="card"><div class="card-h"><h2>כניסות לחשבון</h2></div>${logins.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>מתי</th><th>איך</th><th>IP</th><th>תוצאה</th></tr></thead><tbody>${logins.map((l) => `<tr><td data-l="מתי">${esc(fmtFull(l.at))}</td><td data-l="איך">${esc(METHOD[l.method] || l.method)}</td><td data-l="IP" class="ltr mono" style="text-align:right">${esc(l.ip || '')}</td><td data-l="תוצאה">${l.ok ? '<span class="chip ok">הצליחה</span>' : '<span class="chip bad">נכשלה</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">אין כניסות רשומות</div>'}</div></div>`;
   eventsBlock(el, '/events');
 });
+const FEATURES = [
+  ['send', 'שליחת הודעות', 'שליחה ומענה בשיחות'],
+  ['delete', 'מחיקת הודעות', 'הסתרת הודעות ושיחות'],
+  ['systems', 'ניהול מערכות', 'חיבור, עריכה והסרה'],
+  ['shares', 'קודי גישה', 'יצירה ושליחה של קודים'],
+  ['contacts', 'אנשי קשר', 'שמות ליד המספרים'],
+  ['blocked', 'רשימה שחורה', 'חסימת שולחים'],
+  ['alerts', 'התראות במייל', 'מייל על כל הודעה'],
+  ['activity', 'יומן ופעילות', 'שגיאות, מיילים וכניסות'],
+];
 const METHOD = { legacy_site: 'מעבר מהאתר הישן', password: 'מייל וסיסמה', legacy_code: 'קוד אישי', smt: 'האזור האישי', signup: 'פתיחת חשבון', reset: 'איפוס סיסמה' };
 
 // ==========================================
@@ -1062,7 +1073,7 @@ VIEWS.account = (el) => load(el, () => Promise.all([api('GET', '/me'), api('GET'
     <div class="card"><div class="card-h"><h2>פרטים</h2></div><div class="card-b">
       <div class="fg"><label class="lb" for="p-name">שם</label><div class="row"><input class="field grow" id="p-name" name="name" value="${esc(u.name)}"><button class="btn" data-save-name>שמירה</button></div></div>
       <div class="fg"><label class="lb">מייל</label><div class="row"><span class="grow ltr" style="text-align:right">${u.email ? esc(u.email) : '<span class="muted">לא הוגדר</span>'}</span><button class="btn sm" data-email>${u.email ? 'שינוי' : 'הוספת מייל'}</button></div>${!u.email ? '<div class="hint">עם מייל אפשר להיכנס עם סיסמה ולאפס אותה</div>' : ''}</div>
-      <dl class="kv" style="margin-top:16px"><dt>מצב עבודה</dt><dd>${u.mode === 'direct' ? 'ישירות מול ימות המשיח' : 'דרך השרת (הטוקן מוגן)'}</dd><dt>מכסת מערכות</dt><dd>${u.maxSystems}</dd><dt>קודי גישה</dt><dd>${u.canShare ? 'מותר' : 'לא מותר'}</dd><dt>נפתח</dt><dd>${esc(fmtFull(u.createdAt))}</dd></dl>
+      <dl class="kv" style="margin-top:16px"><dt>מצב עבודה</dt><dd>${u.mode === 'direct' ? 'ישירות מול ימות המשיח' : 'דרך השרת (הטוקן מוגן)'}</dd><dt>מכסת מערכות</dt><dd>${u.maxSystems}</dd><dt>הרשאות</dt><dd>${FEATURES.filter(([k]) => u.features && u.features[k] !== false).map(([, t]) => `<span class="chip brand" style="margin:0 0 4px 4px">${t}</span>`).join('') || '—'}</dd><dt>נפתח</dt><dd>${esc(fmtFull(u.createdAt))}</dd></dl>
       <div class="hint">מצב העבודה, המכסה וההרשאות נקבעים על ידי מנהל המערכת.</div></div></div>
     <div class="card"><div class="card-h"><h2>${u.hasPassword ? 'שינוי סיסמה' : 'הגדרת סיסמה'}</h2></div><div class="card-b">
       ${u.hasPassword ? '<div class="fg"><label class="lb" for="p-cur">סיסמה נוכחית</label><input class="field" id="p-cur" name="current" type="password" autocomplete="current-password"></div>' : `<p class="muted" style="margin-top:0">${u.email ? 'הגדירו סיסמה כדי להיכנס עם המייל.' : 'כדי להיכנס עם סיסמה צריך קודם להוסיף מייל.'}</p>`}
@@ -1104,7 +1115,7 @@ VIEWS['admin-users'] = (el) => load(el, () => api('GET', '/admin/users'), (list)
       <td data-l="משתמש"><b>${esc(u.name)}</b><div class="muted ltr" style="font-size:13px;text-align:right">${esc(u.email || 'ללא מייל')}${u.legacy ? ' · מהמערכת הקודמת' : ''}</div></td>
       <td data-l="מצב עבודה">${u.mode === 'direct' ? '<span class="chip warn">ישיר</span>' : '<span class="chip brand">דרך השרת</span>'}</td>
       <td data-l="מערכות">${u.systems} / ${u.maxSystems}</td>
-      <td data-l="סטטוס">${u.status === 'active' ? '<span class="chip ok">פעיל</span>' : '<span class="chip bad">חסום</span>'}${u.canShare ? '' : ' <span class="chip">בלי קודי גישה</span>'}</td>
+      <td data-l="סטטוס">${u.status === 'active' ? '<span class="chip ok">פעיל</span>' : '<span class="chip bad">חסום</span>'}${FEATURES.some(([k]) => u.features && u.features[k] === false) ? ' <span class="chip warn">הרשאות מוגבלות</span>' : ''}</td>
       <td data-l="כניסה אחרונה">${esc(u.lastLoginAt ? fmtWhen(u.lastLoginAt) : '—')}</td>
       <td style="text-align:left"><button class="btn sm" data-edit="${u.id}">${ic('edit')} עריכה</button></td></tr>`).join('')}</tbody></table></div></div></div>`;
   const q = $('[data-q]', el);
@@ -1122,7 +1133,10 @@ function userModal(u) {
       <div class="row" style="align-items:flex-start;margin-top:10px"><div class="fg grow"><label class="lb" for="u-m">מכסת מערכות</label><input class="field" id="u-m" name="maxSystems" type="number" min="0" max="1000" value="${c.maxSystems}"></div>
         <div class="fg grow"><label class="lb" for="u-c">קוד אישי (כניסה בקוד)</label><input class="field mono ltr" id="u-c" name="legacyCode" value="${esc(c.legacyCode || '')}" placeholder="ריק = בלי"></div></div>
       ${u ? '' : '<div class="fg"><label class="lb" for="u-p">סיסמה ראשונית (לא חובה)</label><input class="field" id="u-p" name="password" type="text" autocomplete="off"></div>'}
-      <label class="check"><input type="checkbox" name="canShare" ${c.canShare ? 'checked' : ''}> מותר ליצור קודי גישה</label>
+      <label class="lb" style="margin-top:8px">מה המשתמש רואה ומה מותר לו</label>
+      <div class="hint" style="margin:-2px 0 6px">צפייה בהודעות והחשבון שלו תמיד מותרים. מה שלא מסומן לא יופיע בתפריט, והשרת יחסום אותו.</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:0 12px">
+      ${FEATURES.map(([k, t, d]) => `<label class="check"><input type="checkbox" name="f-${k}" ${(k === 'shares' ? c.canShare : !c.features || c.features[k] !== false) ? 'checked' : ''}><span>${t}<br><span class="muted" style="font-size:13px">${d}</span></span></label>`).join('')}</div>
       <label class="check"><input type="checkbox" name="blocked" ${c.status === 'blocked' ? 'checked' : ''}> <span style="color:var(--bad)">חשבון חסום</span></label>
       <div class="fg" style="margin-top:10px"><label class="lb" for="u-no">הערות פנימיות</label><input class="field" id="u-no" name="notes" value="${esc(c.notes || '')}"></div>
       ${u ? `<div class="row" style="border-top:1px solid var(--line);padding-top:14px;margin-top:6px"><span class="muted grow">נפתח ${esc(fmtFull(u.createdAt))}</span><button type="button" class="btn sm danger" data-del>${ic('trash')} מחיקת המשתמש</button></div>` : ''}`,
@@ -1131,7 +1145,8 @@ function userModal(u) {
       if (d) d.onclick = async () => { m.close(); if (!(await confirmBox('מחיקת משתמש', `למחוק את <b>${esc(u.name)}</b> עם כל המערכות, הקודים וההתראות שלו? אי אפשר לבטל.`, 'מחיקה'))) return; try { await api('DELETE', `/admin/users/${u.id}`); toast('המשתמש נמחק', 'ok'); go('admin-users', true); } catch (e) { toast(errMsg(e), 'bad'); } };
     },
     onOk: async (m) => {
-      const body = { name: val(m, 'name'), email: val(m, 'email'), mode: $('[name=mode]:checked', m).value, maxSystems: Number(val(m, 'maxSystems')), legacyCode: val(m, 'legacyCode'), canShare: val(m, 'canShare'), status: val(m, 'blocked') ? 'blocked' : 'active', notes: val(m, 'notes') };
+      const features = Object.fromEntries(FEATURES.map(([k]) => [k, val(m, 'f-' + k)]));
+      const body = { name: val(m, 'name'), email: val(m, 'email'), mode: $('[name=mode]:checked', m).value, maxSystems: Number(val(m, 'maxSystems')), legacyCode: val(m, 'legacyCode'), canShare: features.shares, features, status: val(m, 'blocked') ? 'blocked' : 'active', notes: val(m, 'notes') };
       if (u) await api('PATCH', `/admin/users/${u.id}`, body); else await api('POST', '/admin/users', { ...body, password: val(m, 'password') });
       toast('נשמר', 'ok'); go('admin-users', true);
     },

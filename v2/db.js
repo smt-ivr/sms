@@ -205,6 +205,9 @@ export function ensureDb(env) {
     if (!ready) {
         ready = (async () => {
             await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+            const cols = (await env.DB.prepare('PRAGMA table_info(v2_users)').all()).results.map((c) => c.name);
+            // denied: רשימת יכולות חסומות למשתמש (מופרדות בפסיק). ריק = הכל מותר
+            if (!cols.includes('denied')) await env.DB.prepare("ALTER TABLE v2_users ADD COLUMN denied TEXT NOT NULL DEFAULT ''").run();
             await migrateLegacy(env);
             if (!env.V2_SECRET) ready = null;
         })().catch((e) => { ready = null; throw e; });

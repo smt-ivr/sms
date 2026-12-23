@@ -87,10 +87,18 @@ export async function loadShare(env, request, { id = null, code = null }) {
 // ------------------------------------------
 //  תצוגת המשתמש ללקוח
 // ------------------------------------------
+// יכולות שאפשר לחסום לכל משתמש (מקודי הגישה אחראית העמודה can_share)
+export const FEATURES = ['send', 'delete', 'systems', 'contacts', 'blocked', 'alerts', 'activity'];
+export function features(u) {
+    const denied = new Set(String(u.denied || '').split(',').filter(Boolean));
+    const f = Object.fromEntries(FEATURES.map((k) => [k, !denied.has(k)]));
+    f.shares = !!u.can_share;
+    return f;
+}
 export function publicUser(u) {
     return {
         id: u.id, name: u.name, email: u.email || null, role: u.role, status: u.status, mode: u.mode,
-        maxSystems: u.max_systems, canShare: !!u.can_share, hasPassword: !!u.password_hash,
+        maxSystems: u.max_systems, canShare: !!u.can_share, features: features(u), hasPassword: !!u.password_hash,
         legacy: !!u.legacy_id, createdAt: u.created_at, lastLoginAt: u.last_login_at,
     };
 }
